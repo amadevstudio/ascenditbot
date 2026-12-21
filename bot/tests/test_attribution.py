@@ -279,6 +279,10 @@ async def test_admin_adds_a_source_and_reads_its_funnel(bench: Bench):
         return [json.loads(b.callback_data) for row in page.reply_markup.inline_keyboard for b in row
                 if b.callback_data]
 
+    async def tags() -> set[str]:
+        return {row['tag'] for row in await bench.sql('SELECT tag FROM attribution_sources')}
+
+    ready = await tags()  # made by the migrations
     await bench.private_message(admin, '/menu')
     assert {'tp': 'admin'} in buttons()
     for page in ('admin', 'admin_sources', 'admin_add_source'):
@@ -289,7 +293,7 @@ async def test_admin_adds_a_source_and_reads_its_funnel(bench: Bench):
     await bench.private_message(admin, 'метка')
     assert 'Не подходит' in _pages(bench, admin)[-1]
     await bench.private_message(admin, 'https://t.me/ascenditbot?start=src_Reddit')
-    assert {row['tag'] for row in await bench.sql('SELECT tag FROM attribution_sources')} >= {'affiliate', 'ph2', 'reddit'}
+    assert await tags() == ready | {'reddit'}
     assert 'https://t.me/ascenditbot?start=src_reddit' in _pages(bench, admin)[-1]
 
     newcomer = person(99108, 'newcomer', 'en')
@@ -298,7 +302,7 @@ async def test_admin_adds_a_source_and_reads_its_funnel(bench: Bench):
     assert user['first_source'] == 'reddit'
 
     await bench.tap(admin, json.dumps({'tp': 'back'}))
-    assert '3. reddit: стартов 1, новых пользователей 1' in _pages(bench, admin)[-1], _pages(bench, admin)[-1]
+    assert '. reddit: стартов 1, новых пользователей 1' in _pages(bench, admin)[-1], _pages(bench, admin)[-1]
     assert {'tp': 'admin_source', 't': 'reddit'} in buttons()
     await bench.tap(admin, json.dumps({'tp': 'admin_source', 't': 'reddit'}))
     funnel = _pages(bench, admin)[-1]
@@ -306,8 +310,7 @@ async def test_admin_adds_a_source_and_reads_its_funnel(bench: Bench):
     assert 'Новые регистрации за период: 1' in funnel, funnel
 
     await bench.tap(admin, json.dumps({'tp': 'admin_delete_source'}))
-    assert [row['tag'] for row in await bench.sql('SELECT tag FROM attribution_sources ORDER BY tag')] == [
-        'affiliate', 'ph2']
+    assert await tags() == ready
     assert 'reddit' not in _pages(bench, admin)[-1]
 
     regular = person(99103, 'regular', 'ru')
@@ -316,7 +319,7 @@ async def test_admin_adds_a_source_and_reads_its_funnel(bench: Bench):
     for page in ('admin', 'admin_sources', 'admin_add_source'):
         await bench.tap(regular, json.dumps({'tp': page}))
     await bench.private_message(regular, 'spam')
-    assert len(await bench.sql('SELECT tag FROM attribution_sources')) == 2
+    assert await tags() == ready
     assert not any('Источники' in text or 'метку' in text or 'Админка' in text for text in _pages(bench, regular))
 
 
