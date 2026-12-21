@@ -113,6 +113,22 @@ owner_tools_messages = {
                 "● посторонние просят доступ или платят вам, вы подтверждаете в одно нажатие\n\n"
                 "Одна группа бесплатно."
         },
+        # HTML, under the introduction on the first screen
+        'add_hint': {
+            'en': "👇 Tap <b>➕ Add to a group</b> and pick your group: the bot connects itself, it takes a minute.",
+            'ru': "👇 Нажмите <b>➕ Добавить в группу</b> и выберите группу: бот подключится сам, это минута."
+        },
+    },
+    # A day after /start, to whoever has no group yet (pkg/service/onboarding.py), HTML
+    'onboarding': {
+        'reminder': {
+            'en': "Your group is not connected yet. You can try the bot on any group of yours, even a test one: "
+                  "tap <b>➕ Add to a group</b> below and pick it, the bot connects itself. It takes a minute.\n\n"
+                  "If something did not work or is unclear, write to us, we will help.",
+            'ru': "Группа пока не подключена. Попробовать бота можно на любой своей группе, даже тестовой: "
+                  "нажмите <b>➕ Добавить в группу</b> ниже и выберите её, бот подключится сам. Это минута.\n\n"
+                  "Если что-то не получилось или непонятно, напишите нам, поможем."
+        },
     },
     'help': {
         'text': {

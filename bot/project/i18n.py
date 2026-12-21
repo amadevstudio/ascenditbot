@@ -120,8 +120,8 @@ routed_messages = {
 
     'welcome': {
         'lets_begin': {
-            'en': "Let's start!",
-            'ru': "Начнём!"
+            'en': "☰ Menu",
+            'ru': "☰ Меню"
         }
     },
     'menu': {

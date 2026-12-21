@@ -20,7 +20,7 @@ from framework.system.bot_setup import bot
 from lib.language import localization
 from pkg.controller.routers.quick_actions_router import lift_restriction
 from pkg.service.allowed_user import AllowedUser, full_name, parse_member_words, parse_term
-from pkg.service import group_connect
+from pkg.service import group_connect, onboarding
 from pkg.service.chat import Chat
 from pkg.service.member_alerts import format_date
 from pkg.service.tariff import Tariff
@@ -212,8 +212,8 @@ def group_router() -> Router:
             # "Select a group" also sends chat_shared: whichever comes first shows the group
             if not group_connect.first_to_announce(connected['moderated_chat_id'], user.id):
                 return
-            await _dm(user, localization.get_message(
-                ['group', 'auto_connected'], language_code, chat_name=html.escape(event.chat.title or '')))
+            await _dm(user, await group_connect.connected_text(user.id, event.chat.title or '', language_code))
+            await onboarding.step(user.id, user.username, 'connected', event.chat.title or '')
             await _open_page(user, connected['moderated_chat_id'])
         elif new.status in ('member', 'administrator'):
             # Added without the right to delete: one tap opens Telegram's screen with the rights ticked

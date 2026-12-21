@@ -14,6 +14,7 @@ class RegistrationResultInterface(TypedDict, total=False):
     user: UserInterface | None
     refer: UserInterface | None
     subscription: UserTariffConnectionInterface | None
+    is_new: bool
 
 
 class BeginParamsInterface(TypedDict, total=False):
@@ -33,7 +34,8 @@ class User(Service):
             user, referral_service_id=initial_data['referral'],
             source=await Attribution.source_of(initial_data.get('src')), start_event_key=start_event_key)
 
-        result: RegistrationResultInterface = {'user': registration_result['user']}
+        result: RegistrationResultInterface = {
+            'user': registration_result['user'], 'is_new': registration_result['is_new']}
 
         if registration_result['is_new'] and registration_result['user']['ref_id'] is not None:
             result = {**result, 'refer': await User.get_by_id(registration_result['user']['ref_id'])}

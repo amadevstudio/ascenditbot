@@ -371,7 +371,7 @@ async def test_made_admin_connects_the_group(bench: Bench):
     [chat] = await bench.sql('SELECT service_id FROM moderated_chats')
     assert chat['service_id'] == str(GROUP)
     texts = bench.telegram.texts_to(OWNER['id'])
-    assert texts[0] == localization.get_message(['group', 'auto_connected'], 'ru', chat_name=f'Group {GROUP}')
+    assert texts[0].startswith(localization.get_message(['group', 'auto_connected'], 'ru', chat_name=f'Group {GROUP}'))
     assert any('Модерация включена' in text for text in texts), texts
 
 
@@ -414,7 +414,7 @@ async def test_select_a_group_adds_the_bot_with_rights_and_shows_one_page(bench:
     await bench.private_message(OWNER, None, chat_shared={'request_id': 1, 'chat_id': GROUP})
     connected = localization.get_message(['group', 'auto_connected'], 'ru', chat_name=f'Group {GROUP}')
     texts = bench.telegram.texts_to(OWNER['id'])
-    assert texts.count(connected) == 1, texts
+    assert len([text for text in texts if text.startswith(connected)]) == 1, texts
     assert len([text for text in texts if 'Модерация включена' in text]) == 1, texts
     assert len(await bench.sql('SELECT * FROM moderated_chats')) == 1
 

@@ -10,7 +10,8 @@ from lib.language import localization
 from pkg.service.tariff import Tariff
 from pkg.service.user import User
 from pkg.template.tariff.common import build_subscription_info_short
-from project.i18n_owner_tools import guide_url
+from pkg.service import onboarding
+from project.i18n_owner_tools import ADD_TO_GROUP_URL, guide_url
 from project.types import UserInterface
 
 
@@ -31,13 +32,18 @@ async def start(params: ControllerParams):
         registration_result = await User.register(
             message.chat.id, params['language_code'], initial_data, start_event_key=event_key)
 
-        # A link from a group (/settings there, an alert): straight to that group's page
+        # Came for someone else's group (to write there) or for a group of their own already: not a newcomer
+        # without a group, no reminder to connect one
         chat_id = str(initial_data.get('chat') or '')
+        join_id = str(initial_data.get('j') or '')
+        if registration_result.get('is_new') and (chat_id.isdigit() or join_id.isdigit()):
+            await onboarding.no_reminder(message.chat.id)
+
+        # A link from a group (/settings there, an alert): straight to that group's page
         if chat_id.isdigit() and await chats_controller.open_chat_page(message, int(chat_id), params['language_code']):
             return False
 
         # The way in through the bot (j_<group id>): the group's page for someone who wants to write there
-        join_id = str(initial_data.get('j') or '')
         if join_id.isdigit():
             from pkg.controller.routers.access_router import open_join_page
             await open_join_page(message, int(join_id), params['language_code'])
@@ -45,16 +51,26 @@ async def start(params: ControllerParams):
 
         await message.reply('👋')
 
-    markup = [[{
-        'text': localization.get_message(['welcome', 'lets_begin'], params['language_code']),
-        'callback_data': {'tp': 'menu'}}], [guide_button(params['language_code'])]]
+    # Adding the bot to a group is one tap from here: Telegram's picker, and the bot connects the group itself
+    markup = [
+        [{'text': localization.get_message(['add_chat', 'add_to_group_button'], params['language_code']),
+          'url': ADD_TO_GROUP_URL}],
+        [{'text': localization.get_message(['welcome', 'lets_begin'], params['language_code']),
+          'callback_data': {'tp': 'menu'}}, guide_button(params['language_code'])]]
 
     message_structures = [{
         'type': 'text',
-        'text': localization.get_message(['welcome', 'introduction'], params['language_code']),
+        'text': localization.get_message(['welcome', 'introduction'], params['language_code']) + "\n\n"
+                + localization.get_message(['welcome', 'add_hint'], params['language_code']),
         'reply_markup': markup,
+        'parse_mode': 'HTML',
     }]
     await message_sender(message.chat.id, message_structures=message_structures)
+
+    if registration_result is not None and registration_result.get('is_new'):
+        source = registration_result['user'].get('first_source') or '?'
+        await onboarding.step(message.chat.id, message.chat.username, 'start',
+                              f"{params['language_code'] or '?'}, источник {source}")
 
     if registration_result is not None and registration_result.get('refer', None) is not None:
         refer: UserInterface = registration_result['refer']
@@ -78,6 +94,7 @@ async def menu(params: ControllerParams):
     answer_messages = []
 
     user_id = await User.get_id_by_service_id(message.chat.id)
+    await onboarding.step(message.chat.id, message.chat.username, 'menu')
 
     user_tariff_info = await Tariff.user_tariff_info(user_id)
 
