@@ -25,7 +25,26 @@ async def _set(bot: Bot, scope: BotCommandScope, build) -> None:
         await bot.set_my_commands(build(language_code), scope=scope, language_code=language_code)
 
 
+async def _set_profile(bot: Bot) -> None:
+    """What people see before /start: the bot's page (short description, also sent with a shared link to the bot)
+    and the empty chat (description). Written only when changed: Telegram allows few changes a day."""
+    for language_code in LANGUAGES:
+        def text(key: str) -> str:
+            return localization.get_message(['profile', key], language_code or 'en')
+
+        about = (await bot.get_my_short_description(language_code=language_code)).short_description
+        if about != text('about'):
+            await bot.set_my_short_description(text('about'), language_code=language_code)
+        description = (await bot.get_my_description(language_code=language_code)).description
+        if description != text('description'):
+            await bot.set_my_description(text('description'), language_code=language_code)
+
+
 async def set_bot_commands(bot: Bot) -> None:
+    try:
+        await _set_profile(bot)
+    except Exception as e:
+        logger.error('Cannot set the profile', e)
     try:
         await _set(bot, BotCommandScopeAllPrivateChats(), lambda lang: commands('private', PRIVATE, lang))
         # No menu by default (it was set in BotFather once), so members of groups see none: the group commands

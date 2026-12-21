@@ -274,3 +274,23 @@ async def test_first_sales_are_free(bench: Bench):
 async def _chat_row(chat_id: int) -> dict:
     from pkg.service.chat import Chat
     return dict(await Chat.find(chat_id))
+
+
+async def test_profile_texts(bench: Bench):
+    """the bot's page and the empty chat are described in English and Russian, within Telegram's lengths, and not
+    written again when they are the same"""
+    from pkg.service.bot_commands import set_bot_commands
+
+    await set_bot_commands(bench.bot)
+    about, description = (bench.telegram.calls_of(name) for name in ('setMyShortDescription', 'setMyDescription'))
+    assert [call.language_code for call in about] == [call.language_code for call in description] == [None, 'ru']
+    assert all(len(call.short_description) <= 120 for call in about), [len(c.short_description) for c in about]
+    assert all(len(call.description) <= 512 for call in description), [len(c.description) for c in description]
+
+    bench.telegram.answers['getMyShortDescription'] = lambda m: {
+        'short_description': about[1 if m.language_code else 0].short_description}
+    bench.telegram.answers['getMyDescription'] = lambda m: {
+        'description': description[1 if m.language_code else 0].description}
+    before = len(bench.telegram.calls_of('setMyDescription', 'setMyShortDescription'))
+    await set_bot_commands(bench.bot)
+    assert len(bench.telegram.calls_of('setMyDescription', 'setMyShortDescription')) == before

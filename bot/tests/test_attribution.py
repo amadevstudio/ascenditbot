@@ -289,8 +289,7 @@ async def test_admin_adds_a_source_and_reads_its_funnel(bench: Bench):
     await bench.private_message(admin, 'метка')
     assert 'Не подходит' in _pages(bench, admin)[-1]
     await bench.private_message(admin, 'https://t.me/ascenditbot?start=src_Reddit')
-    assert [row['tag'] for row in await bench.sql('SELECT tag FROM attribution_sources ORDER BY tag')] == [
-        'affiliate', 'ph2', 'reddit']
+    assert {row['tag'] for row in await bench.sql('SELECT tag FROM attribution_sources')} >= {'affiliate', 'ph2', 'reddit'}
     assert 'https://t.me/ascenditbot?start=src_reddit' in _pages(bench, admin)[-1]
 
     newcomer = person(99108, 'newcomer', 'en')

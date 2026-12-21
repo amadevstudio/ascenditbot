@@ -90,6 +90,30 @@ owner_tools_messages = {
                   "отправите /bonus."
         },
     },
+    # The bot's page and the empty chat before /start (pkg/service/bot_commands.py), plain text: Telegram takes up to
+    # 120 characters for "about" and 512 for "description"
+    'profile': {
+        'about': {
+            'en': "Everyone writes in your group, links only by access. Whitelist, posting limits, paid access. "
+                  "One group is free.",
+            'ru': "В группе пишут все, а ссылки только по доступу. Белый список, лимит постов, платный вход. Одна "
+                  "группа бесплатно."
+        },
+        'description': {
+            'en': "I keep order in groups of ads and announcements.\n\n"
+                  "● Everyone writes, but links and reposts need access. Or only the whitelist writes\n"
+                  "● Access for 7 or 30 days that ends on its own\n"
+                  "● A posting limit, 1 ad a day for example\n"
+                  "● People ask you for access or pay you directly, no commission\n\n"
+                  "One group is free. Tap Start.",
+            'ru': "Слежу за порядком в группах объявлений.\n\n"
+                  "● Пишут все, а ссылки и репосты только по доступу. Или пишет только белый список\n"
+                  "● Доступ на 7 или 30 дней, который сам заканчивается\n"
+                  "● Лимит постов, например 1 объявление в день\n"
+                  "● Доступ просят у вас или оплачивают вам напрямую, без комиссии\n\n"
+                  "Одна группа бесплатно. Нажмите Start."
+        },
+    },
     'welcome': {
         'introduction': {
             'en':

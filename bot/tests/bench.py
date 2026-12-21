@@ -136,6 +136,9 @@ class FakeTelegram(BaseSession):
                 'unlimited_gifts': False, 'limited_gifts': False, 'unique_gifts': False,
                 'premium_subscription': False, 'gifts_from_channels': False}, **self.chats[chat_id]}
 
+        if name in ('getMyShortDescription', 'getMyDescription'):
+            return {'short_description' if 'Short' in name else 'description': ''}
+
         if name == 'createInvoiceLink':
             return f'https://t.me/$invoice{next(self._message_ids)}'
 
