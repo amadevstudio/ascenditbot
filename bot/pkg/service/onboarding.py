@@ -28,6 +28,10 @@ STEPS = {
     'menu': "открыл меню",
     'add_chat': "открыл \"Добавить группу\"",
     'connected': "подключил группу",
+    'paid_entry': "настроил платный вход",
+    'first_sale': "впервые продал право писать",
+    'tariffs': "открыл тарифы",
+    'payment': "открыл оплату",
     'reminded': "получил напоминание подключить группу",
     'blocked': "заблокировал бота",
 }
@@ -39,13 +43,14 @@ def who(service_id: int | str, username: str | None) -> str:
     return f"@{username}" if username else f"id {service_id}"
 
 
-async def step(service_id: int | str, username: str | None, name: str, detail: str = '') -> None:
-    """Tells the admin group that a new person made this step (once per step); never fails the caller."""
+async def step(service_id: int | str, username: str | None, name: str, detail: str = '', anyone: bool = False) -> None:
+    """Tells the admin group that a new person made this step (once per step), or, with `anyone`, whoever made it:
+    the steps to money are rare enough to hear of each. Never fails the caller."""
     try:
         user = await databaseExecutor.run(db.fetchone, f"""
             SELECT id FROM users
-            WHERE service_id = %s AND created_at > LOCALTIMESTAMP - INTERVAL '{_NEW_FOR_DAYS} days'
-        """, (str(service_id),))
+            WHERE service_id = %s AND (%s::boolean OR created_at > LOCALTIMESTAMP - INTERVAL '{_NEW_FOR_DAYS} days')
+        """, (str(service_id), anyone))
         if user is None:
             return
         if not Storage().connection.set(f"onboarding:{service_id}:{name}", 1, nx=True, ex=_STEP_TOLD_FOR_SECONDS):

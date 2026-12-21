@@ -76,13 +76,19 @@ async def subscription_handler_action():
                 message_structures = [{
                     'type': 'text',
                     'text': message_text,
-                    'parse_mode': 'HTML'
+                    'parse_mode': 'HTML',
+                    'reply_markup': _tariffs_button(user['language_code'])
                 }]
                 await message_sender(int(user['service_id']), resending=True, message_structures=message_structures)
                 UserStorage.set_resend(int(user['service_id']))
 
         except Exception as e:
             logger.error(e, "Subscription Handler")
+
+
+def _tariffs_button(language_code: str | None) -> list:
+    return [[{'text': localization.get_message(['subscription', 'buttons', 'choose_tariff'], language_code),
+              'callback_data': {'tp': 'tariffs'}}]]
 
 
 async def subscription_handler_notifier():
@@ -96,7 +102,8 @@ async def subscription_handler_notifier():
                 'type': 'text',
                 'text': await auto_update.remaining_days_left_message(
                     user['id'], user['language_code'], notify_about_days),
-                'parse_mode': 'HTML'
+                'parse_mode': 'HTML',
+                'reply_markup': _tariffs_button(user['language_code'])
             }])
             UserStorage.set_resend(int(user['service_id']))
         except Exception as e:

@@ -451,7 +451,8 @@ async def test_page_switch_mode_and_limit(bench: Bench):
     and says what is wrong with nonsense"""
     _, chat = await _scene(bench, paid=True)
     await _open_page(bench, chat)
-    await bench.tap(OWNER, json.dumps({'tp': 'switch_mode'}))
+    for _ in range(2):  # links by access, then everyone
+        await bench.tap(OWNER, json.dumps({'tp': 'switch_mode'}))
     await bench.tap(OWNER, json.dumps({'tp': 'chat_post_limit'}))
     page = _shown(bench)
     assert 'Лимит постов' in page.text and 'без лимита' in page.text and 'платном' not in page.text, page.text
@@ -497,8 +498,8 @@ async def test_page_check_admins_too(bench: Bench):
 
 
 async def test_page_hints_paid_entry_once_someone_may_write(bench: Bench):
-    """the group's page: first the hint to fill the whitelist; with someone on it, on a paid tariff, the hint
-    that people can pay to write; gone once outsiders pay, and on the free tariff"""
+    """the group's page: first the hint to fill the whitelist; with someone on it, the hint that people can
+    pay to write (on the free tariff too: the first sales are free); gone once outsiders pay"""
     hint = 'Хотите, чтобы за право писать платили?'
     _, chat = await _scene(bench, paid=True)
     await _open_page(bench, chat)
@@ -513,7 +514,7 @@ async def test_page_hints_paid_entry_once_someone_may_write(bench: Bench):
     await bench.sql("UPDATE moderated_chats SET access_mode = 'off'")
     await bench.sql("UPDATE user_tariff_connections SET tariff_id = 0")
     await _open_page(bench, chat)
-    assert hint not in _shown(bench).text
+    assert hint in _shown(bench).text
 
 
 async def test_page_limit_is_paid(bench: Bench):

@@ -176,6 +176,7 @@ async def test_report_keeps_subscription_currencies_separate(bench: Bench):
                     [rub_owner['id'], usd_owner['id']])
     await Tariff.add_amount(rub_owner['id'], 30000, 'rub')
     await Tariff.change(rub_owner['id'], 1, charge_event_key='tariff-rub')
+    await Tariff.set_payment_currency(usd_owner['id'], 'usd')
     await Tariff.add_amount(usd_owner['id'], 450, 'usd')
     await Tariff.change(usd_owner['id'], 1, charge_event_key='tariff-usd')
     await bench.sql("UPDATE attribution_events e SET occurred_at = u.created_at + interval '15 days' "

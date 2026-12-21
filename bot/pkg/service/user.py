@@ -47,14 +47,11 @@ class User(Service):
 
     @classmethod
     async def bot_is_blocked(cls, chat_id: int):
-        user_id = await User.get_id_by_service_id(chat_id)
-        await Tariff.change(user_id, 0, force=True)
-
+        """The bot cannot write to them: remembered, the menu's state dropped. The tariff they paid for stays and
+        ends on its own day: their groups are still moderated."""
+        await user_repository.set_blocked(str(chat_id), True)
         UserStorage.clear_storage(chat_id)
-
-        logger.info(f"User blocked, id: {user_id}")
-
-        # TODO: add block flag?
+        logger.info("User blocked, tg:", chat_id)
 
     # TODO: Analytics on every income message
     # def in_message(chat_id: int):

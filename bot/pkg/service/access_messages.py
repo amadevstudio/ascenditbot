@@ -8,8 +8,8 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from framework.system import telegram_exceptions
 from framework.system.bot_setup import bot
 from lib.language import localization
-from pkg.repository import chat_repository
-from pkg.service import access
+from pkg.repository import access_repository, chat_repository
+from pkg.service import access, onboarding
 from pkg.service.member_alerts import TIMED_DAYS, format_date, member_label
 from pkg.service.tariff import Tariff
 from pkg.service.user import User
@@ -157,6 +157,26 @@ async def tell_paid(chat: dict, request: dict, entry: dict | None, chat_nickname
                         else localization.get_message(['access', 'alert', 'paid_auto_forever'], language_code))
         await _send(manager['service_id'], text, InlineKeyboardMarkup(inline_keyboard=[[_button(
             localization.get_message(['alerts', 'buttons', 'group'], language_code), {'tp': 'chat', 'id': chat['id']})]]))
+
+
+async def sold(chat: dict) -> None:
+    """An entry was sold. The first one is told to the bot's owners; on the free tariff the group's managers hear
+    how many free sales are left, and after the last one, what turns the sales on again."""
+    count = await access_repository.sales_count(chat['id'])
+    managers = await chat_repository.managers(chat['id'])
+    if count == 1 and managers:
+        await onboarding.step(managers[0]['service_id'], None, 'first_sale', chat.get('name') or '', anyone=True)
+    left = await access.sales_left(chat['id'], await chat_repository.owner_tariff_id(chat['id']))
+    if left is None:
+        return
+    for manager in managers:
+        language_code = manager['language_code']
+        await _send(manager['service_id'], localization.get_message(
+            ['access', 'alert', 'free_sales_over' if left == 0 else 'free_sales_left'], language_code,
+            chat_name=html.escape(chat.get('name') or ''), total=access.FREE_SALES, left=left),
+            InlineKeyboardMarkup(inline_keyboard=[[_button(localization.get_message(
+                ['subscription', 'buttons', 'choose_tariff'], language_code), {'tp': 'tariffs'})]])
+            if left == 0 else None)
 
 
 async def remind_member(entry: dict, stage_key: str) -> None:

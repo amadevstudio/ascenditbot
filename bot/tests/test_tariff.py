@@ -23,10 +23,10 @@ def _days_from_now(moment: datetime.datetime) -> float:
 
 
 async def test_new_user_on_free_tariff(bench: Bench):
-    """a new user is on the free tariff, paying in the currency of their language, with no trial yet"""
+    """a new user is on the free tariff, with no trial yet; Russian speakers pay in rubles, the others in Stars"""
     ru = await bench.owner(OWNER)
     en = await bench.owner(person(502, 'john', 'en'))
-    for user, currency_code in ((ru, 'rub'), (en, 'usd')):
+    for user, currency_code in ((ru, 'rub'), (en, 'xtr')):
         subscription = await _subscription(bench, user['id'])
         assert subscription['tariff_id'] == 0
         assert subscription['payment_currency_code'] == currency_code, subscription
@@ -194,13 +194,13 @@ async def test_test_payment_only_for_admins_in_production(bench: Bench):
     environment['ENVIRONMENT'] = 'production'
     try:
         for who, invoice in ((user, 'inv-3'), (admin, 'inv-4')):
-            await BalanceHandler.funding({'service': 'robokassa', 'user_id': who['id'], 'amount': 100000,
+            await BalanceHandler.funding({'service': 'robokassa', 'user_id': who['id'], 'amount': 99900,
                                           'currency': 'rub', 'id': invoice, 'is_test': True})
     finally:
         environment['ENVIRONMENT'] = 'development'
 
     assert await _balance(bench, user['id'], 'rub') == 0
-    assert await _balance(bench, admin['id'], 'rub') == 100000
+    assert await _balance(bench, admin['id'], 'rub') == 99900
 
 
 async def test_hourly_round_disables_expired(bench: Bench):
@@ -249,24 +249,41 @@ async def test_stars_refund_takes_the_balance_back(bench: Bench):
     from pkg.service.telegram_stars import TelegramStarsPayment
 
     user = await bench.owner(OWNER)
-    payload = TelegramStarsPayment.build_payload(user['id'], 350)
+    payload = TelegramStarsPayment.build_payload(user['id'], 400)
     chat = {'id': OWNER['id'], 'type': 'private', 'first_name': 'Test'}
-    payment = {'currency': 'XTR', 'total_amount': 350, 'invoice_payload': payload,
+    payment = {'currency': 'XTR', 'total_amount': 400, 'invoice_payload': payload,
                'telegram_payment_charge_id': 'charge-1', 'provider_payment_charge_id': ''}
     await bench.feed({'message': bench._message(chat, OWNER, None, successful_payment=payment)})
-    assert await _balance(bench, user['id'], 'xtr') == 350
+    assert await _balance(bench, user['id'], 'xtr') == 400
 
-    refund = {'currency': 'XTR', 'total_amount': 350, 'invoice_payload': payload,
+    refund = {'currency': 'XTR', 'total_amount': 400, 'invoice_payload': payload,
               'telegram_payment_charge_id': 'charge-1'}
     bench.telegram.calls.clear()
     for _ in range(2):
         await bench.feed({'message': bench._message(chat, OWNER, None, refunded_payment=refund)})
     assert await _balance(bench, user['id'], 'xtr') == 0
-    assert any('вернул ваш платёж на 350 Stars' in text for text in bench.telegram.texts_to(OWNER['id']))
+    assert any('вернул ваш платёж на 400 Stars' in text for text in bench.telegram.texts_to(OWNER['id']))
 
     # Someone else's payload: nothing is taken
     stranger = person(777, 'other', 'en')
     await bench.owner(stranger)
     other = {**refund, 'telegram_payment_charge_id': 'charge-2'}
     await bench.feed({'message': bench._message({**chat, 'id': 777}, stranger, None, refunded_payment=other)})
+    assert await _balance(bench, user['id'], 'xtr') == 0
+
+
+async def test_stars_refund_takes_the_month_back(bench: Bench):
+    """a refunded payment that bought a month of a tariff: the month goes, the balance is not left in debt"""
+    from pkg.service.telegram_stars import TelegramStarsPayment
+
+    user = await bench.owner(OWNER)
+    payload = TelegramStarsPayment.build_payload(user['id'], 350, 'once1')
+    chat = {'id': OWNER['id'], 'type': 'private', 'first_name': 'Test'}
+    payment = {'currency': 'XTR', 'total_amount': 350, 'invoice_payload': payload,
+               'telegram_payment_charge_id': 'charge-1', 'provider_payment_charge_id': ''}
+    await bench.feed({'message': bench._message(chat, OWNER, None, successful_payment=payment)})
+    assert 29.9 < _days_from_now((await _subscription(bench, user['id']))['end_date']) <= 30
+    refund = {key: value for key, value in payment.items() if key != 'provider_payment_charge_id'}
+    await bench.feed({'message': bench._message(chat, OWNER, None, refunded_payment=refund)})
+    assert _days_from_now((await _subscription(bench, user['id']))['end_date']) <= 0
     assert await _balance(bench, user['id'], 'xtr') == 0

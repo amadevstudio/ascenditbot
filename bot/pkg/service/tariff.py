@@ -93,7 +93,8 @@ class Tariff(Service):
                 'trial_was_activated': False
             }
 
-        return tariff_info
+        # A subscription in Stars renews the tariff by itself: Telegram charges it, not the balance
+        return {**tariff_info, 'auto_renewed': bool(await tariff_repository.stars_subscriptions(user_id))}
 
     # @staticmethod
     # def tariffs() -> list[TariffInterface]:
@@ -190,6 +191,10 @@ class Tariff(Service):
 
                 new_subscription_end_date = (None if chosen_tariff['id'] == 0 else user_subscription['end_date'])
 
+            # Days of the free trial are not money: leaving it gives nothing back
+            if change_sum < 0 and not await tariff_repository.has_paid(user_id):
+                change_sum = 0
+
             # Can the user pay for the best tariff?
             if change_sum > 0 and user_subscription['balance'] < change_sum:
                 return {'error': 'not_enough_balance'}
@@ -211,6 +216,38 @@ class Tariff(Service):
         return await tariff_repository.update_subscription_with_balance_delta(
             new_subscription, -change_sum, user_subscription['currency_code'],
             charge_event_key=charge_event_key if force is False else None)
+
+    @staticmethod
+    async def buy(user_id: int, tariff_id: int, currency_code: str, event_key: str, price: int | None = None,
+                  extra_days: int = 0) -> UserTariffConnectionInterface | ErrorDictInterface:
+        """A month of the tariff from the balance in this currency, renewed in it afterwards. Nothing paid or
+        promised is lost: the days left (of the trial too) are added, those of another tariff by their worth.
+        `price` is what was asked for in the invoice, should the tariff's price have changed since."""
+        chosen = await Tariff.tariff_info_by_currency(tariff_id, currency_code)
+        if chosen is None or not chosen['price']:
+            return {'error': 'unavailable'}
+        price = price or chosen['price']
+        info = await Tariff.user_tariff_info(user_id)
+        balance = next((b['balance'] for b in info.get('balances', []) if b['currency_code'] == currency_code), 0)
+        if balance < price:
+            return {'error': 'not_enough_balance'}
+
+        now = datetime.datetime.now()
+        left = datetime.timedelta()
+        if info['tariff_id'] and info['end_date'] is not None and info['end_date'] > now:
+            left = info['end_date'] - now
+            if info['tariff_id'] != tariff_id:
+                # Every tariff has a price in the base currency
+                old, new = [(await Tariff.tariff_info_by_currency(some_id, constants.base_currency))['price']
+                            for some_id in (info['tariff_id'], tariff_id)]
+                left = left * (old / new)
+        return await tariff_repository.update_subscription_with_balance_delta({
+            'user_id': user_id,
+            'tariff_id': tariff_id,
+            'payment_currency_code': currency_code,
+            'end_date': now + left + datetime.timedelta(days=constants.tariff_duration_days + extra_days),
+            'trial_was_activated': True,
+        }, -price, currency_code, charge_event_key=event_key)
 
     @staticmethod
     async def add_amount(user_id: int, amount: int, currency_code: str) -> int:

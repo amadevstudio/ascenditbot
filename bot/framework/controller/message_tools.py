@@ -77,9 +77,17 @@ async def message_sender(
         if "chat not found" in str(e):
             await User.bot_is_blocked(chat_id)
             return
-        await User.bot_is_blocked(chat_id)
 
-        logger.error(e)
+        # The page could not be put on the previous message (deleted by hand, too old): sent anew. Any other
+        # refusal is the bot's own mistake, never a reason to touch the user
+        if previous_message_structures:
+            try:
+                new_message_structures = await message_master(
+                    bot, chat_id, resending=True, message_structures=message_structures)
+            except telegram_exceptions.TelegramBadRequest as again:
+                logger.error(again)
+        else:
+            logger.error(e)
 
     except telegram_exceptions.TelegramRetryAfter as e:
         await asyncio.sleep(e.retry_after)

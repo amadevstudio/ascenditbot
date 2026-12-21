@@ -17,7 +17,7 @@ from pkg.service.user_storage import UserStorage
 from pkg.service.channel_bonus import ChannelBonus
 from pkg.service.chat import Chat
 from pkg.service.user import User
-from pkg.service import group_connect, onboarding, post_limit, topics
+from pkg.service import ads, group_connect, onboarding, post_limit, topics
 from pkg.service.access import outsiders_mode
 from pkg.service.tariff import Tariff
 from project.i18n_owner_tools import ADD_TO_GROUP_URL
@@ -254,7 +254,7 @@ async def show(params: ControllerParams):
         state_key = 'on'
     message_text += "\n\n" + localization.get_message(['chat', 'show', 'state', state_key], language_code)
     message_text += "\n" + localization.get_message(
-        ['chat', 'show', 'who', 'everyone' if chat_data.get('everyone_can_write')
+        ['chat', 'show', 'who', ads.writers(chat_data) if ads.writers(chat_data) != 'whitelist'
          else 'whitelist' if chat_data.get('allow_administrators', True) else 'whitelist_only'],
         language_code, count=whitelist_count)
     if chat_data.get('post_limit'):
@@ -278,10 +278,10 @@ async def show(params: ControllerParams):
         message_text += "\n\n" + localization.get_message(['bonus', 'group_withheld'], language_code)
     elif chat_data['disabled']:
         message_text += "\n\n" + localization.get_message(['chat', 'show', 'disabled'], language_code)
-    elif whitelist_count == 0 and not chat_data.get('everyone_can_write'):
+    elif whitelist_count == 0 and ads.writers(chat_data) == 'whitelist':
         message_text += "\n\n" + localization.get_message(['chat', 'show', 'empty_whitelist_hint' if chat_data.get(
             'allow_administrators', True) else 'empty_whitelist_hint_strict'], language_code)
-    elif paid and chat_data['active'] and outsiders_mode(chat_data) in ('silent', 'alert'):
+    elif chat_data['active'] and outsiders_mode(chat_data) in ('silent', 'alert'):
         # The next step once someone may write: what the paid tariff (or the trial) is mostly for
         message_text += "\n\n" + localization.get_message(['chat', 'show', 'paid_entry_hint'], language_code)
 
@@ -292,8 +292,7 @@ async def show(params: ControllerParams):
     reply_markup = [
         [button(['add_to_whitelist_button'], {'tp': 'add_to_chat_whitelist'}),
          button(['whitelist_button'], {'tp': 'chat_whitelist'}, count=whitelist_count)],
-        [button(['who_button', 'everyone' if chat_data.get('everyone_can_write') else 'whitelist'],
-                {'tp': 'switch_mode'})],
+        [button(['who_button', ads.writers(chat_data)], {'tp': 'switch_mode'})],
         [button(['admins_button', 'free' if chat_data.get('allow_administrators', True) else 'checked'],
                 {'tp': 'switch_admins'})],
         [button(['access_button', outsiders_mode(chat_data)], {'tp': 'chat_access'})],
@@ -356,12 +355,14 @@ async def switch(params: ControllerParams):
 
 
 async def switch_mode(params: ControllerParams):
-    """Who may write: the whitelist only, or everyone (then only the posting limit and the admins apply)."""
+    """Who may write, the next of three: the whitelist only; everyone, but links and reposts by access; everyone
+    (then only the posting limit applies)."""
     current = params['state_data']
-    everyone = not current.get('everyone_can_write', False)
-    chat_data = await Chat.update_settings(current['id'], {'everyone_can_write': everyone})
+    following = {'whitelist': 'ads', 'ads': 'everyone', 'everyone': 'whitelist'}[ads.writers(current)]
+    chat_data = await Chat.update_settings(current['id'], {
+        'everyone_can_write': following == 'everyone', 'ads_need_access': following == 'ads'})
     await notify(params['call'], params['message'], localization.get_message(
-        ['chat', 'show', 'who_toast', 'everyone' if everyone else 'whitelist'], params['language_code']))
+        ['chat', 'show', 'who_toast', following], params['language_code']), alert=following == 'ads')
     await _refresh(params, chat_data)
 
 

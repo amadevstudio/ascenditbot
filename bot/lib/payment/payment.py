@@ -21,6 +21,8 @@ class CallableInterface(ErrorDictInterface, total=False):
     provider_inc_sum: str
     provider_inc_curr_label: str
     provider_payment_method: str
+    tariff_id: int  # the payment is for a month of this tariff
+    extra_days: int  # days over the month (a subscription charged by the provider)
     is_test: bool  # the provider marked the payment as a test (no real money)
 
 

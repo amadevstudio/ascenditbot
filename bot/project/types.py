@@ -31,6 +31,7 @@ class ModeratedChatInterface(TypedDict, total=False):
     name: str
     restriction_duration_minutes: int
     everyone_can_write: bool
+    ads_need_access: bool
     post_limit: int | None
     post_limit_hours: int | None
     owner_alerts: bool

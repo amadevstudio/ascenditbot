@@ -16,6 +16,7 @@ MAX_HOURS = 30 * 24
 # The usual limits, (count, hours), offered as buttons
 CHOICES: list[tuple[int, int]] = [(1, 1), (1, 24), (3, 24), (5, 24), (1, 168), (3, 168)]
 OFF = 'off'
+_ALBUM_SECONDS = 600
 
 _OFF_WORDS = {'выкл', 'выключить', 'нет', 'убрать', 'без', 'off', 'no', 'none', '0', '-'}
 _FILLERS = {'в', 'во', 'за', 'на', 'раз', 'сообщение', 'сообщения', 'сообщений', 'пост', 'поста', 'постов',
@@ -88,9 +89,20 @@ class PostLimit:
 
     @staticmethod
     def take(chat_service_id: int, user_service_id: int, count: int, hours: int,
-             now: float | None = None) -> datetime.datetime | None:
-        """Counts a post. None when it fits the limit; otherwise (not counted) when the next one will."""
+             now: float | None = None, album: str | None = None) -> datetime.datetime | None:
+        """Counts a post. None when it fits the limit; otherwise (not counted) when the next one will.
+        `album`: the photos of one album come as separate messages, but it is one post: what was decided about
+        the first of them holds for the rest."""
         connection = Storage().connection
+        if album is not None:
+            album_key = f"post_album:{chat_service_id}:{user_service_id}:{album}"
+            decided = connection.get(album_key)
+            if decided is None:
+                next_at = PostLimit.take(chat_service_id, user_service_id, count, hours, now)
+                connection.set(album_key, next_at.timestamp() if next_at is not None else 0, ex=_ALBUM_SECONDS)
+                return next_at
+            at = float(decided)
+            return datetime.datetime.fromtimestamp(at, datetime.timezone.utc) if at else None
         key = PostLimit._key(chat_service_id, user_service_id)
         now = time.time() if now is None else now
         window = hours * 3600

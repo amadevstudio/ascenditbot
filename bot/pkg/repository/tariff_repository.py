@@ -504,6 +504,33 @@ async def move_end_date(user_id: int, days: int) -> datetime:
     """, (days, user_id,), returning='end_date'))['end_date']
 
 
+async def has_paid(user_id: int) -> bool:
+    return bool(await databaseExecutor.run(db.fetchval, """
+        SELECT EXISTS (SELECT 1 FROM payments_history WHERE user_id = %s AND amount > 0)
+    """, (user_id,)))
+
+
+async def stars_subscriptions(user_id: int) -> list[str]:
+    """The user's subscriptions in Stars charged within their month, the charge id of each (the latest charge).
+    Telegram does not tell the bot when the user cancels one: it just is not charged any more."""
+    return [row['external_payment_id'] for row in await databaseExecutor.run(db.fetchall, """
+        SELECT DISTINCT ON (invoice_payload) external_payment_id FROM payments_history
+        WHERE user_id = %s AND payment_service = 'telegram_stars' AND invoice_payload LIKE 'sub%'
+            AND amount > 0 AND created_at > LOCALTIMESTAMP - interval '31 days'
+        ORDER BY invoice_payload, created_at DESC
+    """, (user_id,)) or []]
+
+
+async def bought_with(user_id: int, payment_service: str, external_payment_id: str) -> bool:
+    """This payment turned a tariff on (Tariff.buy with the key payment:<id>), it did not stay on the balance."""
+    return bool(await databaseExecutor.run(db.fetchval, """
+        SELECT EXISTS (
+            SELECT 1 FROM payments_history AS ph
+            INNER JOIN attribution_events AS ae ON ae.event_key = 'payment:' || ph.id::text
+            WHERE ph.user_id = %s AND ph.payment_service = %s AND ph.external_payment_id = %s)
+    """, (user_id, payment_service, external_payment_id)))
+
+
 async def add_payment_history(payment_history_data: PaymentHistoryInterface) -> PaymentHistoryInterface:
     return await databaseExecutor.run(db.insert_model, 'payments_history', payment_history_data)
 

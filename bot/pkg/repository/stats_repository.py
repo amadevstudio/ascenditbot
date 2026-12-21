@@ -62,6 +62,7 @@ async def collect() -> dict:
             COUNT(*) FILTER (WHERE NOT mc.active AND NOT mc.disabled) AS paused,
             COUNT(*) FILTER (WHERE mc.disabled) AS disabled,
             COUNT(*) FILTER (WHERE mc.everyone_can_write) AS everyone,
+            COUNT(*) FILTER (WHERE mc.ads_need_access AND NOT mc.everyone_can_write) AS ads,
             COUNT(*) FILTER (WHERE mc.post_limit IS NOT NULL) AS limited,
             (SELECT COUNT(*) FROM allowed_users) AS whitelisted,
             (SELECT COUNT(*) FROM allowed_users WHERE expires_at IS NOT NULL) AS timed,

@@ -7,7 +7,6 @@ from pkg.controller.user_controllers import allowed_users_controller, chats_cont
     topics_controller
 from pkg.controller.user_controllers.validators.admin_validator import admin_validator
 from pkg.controller.user_controllers.validators.chat_access_validator import chat_access_validator
-from pkg.controller.user_controllers.validators.user_validator import email_presence_validator
 
 
 class RouteActionsInterface(TypedDict):
@@ -235,22 +234,19 @@ class RouteMap:
             'method': subscription_controller.fund_balance_page,
             'available_from': ['call'],
             'routes': ['fund_currency'],
-            'wait_for_input': True,
-            'validator': email_presence_validator
+            'wait_for_input': True
         },
         'fund_currency': {
             'method': subscription_controller.fund_currency_page,
             'available_from': ['call'],
             'routes': ['fund_amount'],
-            'wait_for_input': True,
-            'validator': email_presence_validator
+            'wait_for_input': True
         },
         'fund_amount': {
             'method': subscription_controller.fund_link_page,
             'available_from': ['message', 'call'],
             'wait_for_input': True,
-            'states_for_input': ['fund_currency', 'fund_amount'],
-            'validator': email_presence_validator
+            'states_for_input': ['fund_currency', 'fund_amount']
         },
 
         'settings': {
