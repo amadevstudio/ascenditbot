@@ -1,5 +1,18 @@
-# ascenditbot
-Telegram whitelist bot for a chats
+# Ascendit Bot
+
+A Telegram bot that decides who may write in a group: a whitelist, access by request, or paid access.
+
+**[Open the bot](https://t.me/ascenditbot?start=src_github)** · [Website](https://amadevstudio.github.io/ascenditbot/) · [Setup guide](https://t.me/ascendit_channel/21) · [Инструкция на русском](https://t.me/ascendit_channel/13)
+
+- **Whitelist.** Only the people you allow can write. Everyone else's messages are deleted, and the sender is muted for as long as you set.
+- **Links by access.** Everyone can talk, but links and reposts from channels need your permission. Made for classifieds and city chats.
+- **Requests and paid access.** A newcomer asks for access or pays you directly for a term: your own link, CryptoBot, YooMoney or Tribute. The bot takes no commission, and access ends on its own.
+- **Posting limits**, for example one ad a day. An album counts as one post.
+- **Topics.** In a forum group you choose which topics are protected and which are free.
+
+One group is free. The bot speaks English and Russian.
+
+The rest of this page is for developers.
 
 ## Setup
 
