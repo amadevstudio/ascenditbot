@@ -98,7 +98,7 @@ async def settle(request: dict, status: str) -> dict | None:
         return None  # settled already
 
     from pkg.controller.routers.quick_actions_router import lift_restriction
-    from pkg.service.access_messages import tell_paid
+    from pkg.service.access_messages import sold, tell_paid
     from pkg.service.chat import Chat
 
     entry = await access.grant(request['moderated_chat_id'], request['user_service_id'], request['nickname'],
@@ -110,6 +110,7 @@ async def settle(request: dict, status: str) -> dict | None:
     chat = {**chat, 'name': await Chat.name_of(chat)}
     chat_info = await Chat.load_info(str(chat['service_id']))
     await tell_paid(chat, request, entry, chat_info.get('nickname'))
+    await sold(chat)
     return entry
 
 

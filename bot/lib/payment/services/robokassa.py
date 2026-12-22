@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+from decimal import Decimal
 from typing import TypedDict
 
 from lib.payment.payment import PaymentProcessor, ErrorDictInterface
@@ -50,10 +51,11 @@ class RobokassaPaymentProcessor(PaymentProcessor):
 
         result = (signature == package_params.get('SignatureValue', ''))
 
-        result_summ = int(float(summ) * 100)
 
         if result:
             result_text = f"OK{inv_id}"
+            # Exactly: int(float('19.99') * 100) is 1998
+            result_summ = int((Decimal(summ) * 100).to_integral_value())
             await self.incoming_payment_callback({
                 'amount': result_summ,
                 'currency': currency,

@@ -127,6 +127,14 @@ async def pending_of_member(user_service_id: str, limit: int = 10) -> list[dict]
     """, (user_service_id, limit)) or []]
 
 
+async def sales_count(chat_id: int) -> int:
+    """Entries the group has ever sold, those paid back not counted."""
+    return await databaseExecutor.run(db.fetchval, """
+        SELECT COUNT(*) FROM access_requests
+        WHERE moderated_chat_id = %s AND status = 'approved' AND kind IN ('paid_manual', 'paid_auto')
+    """, (chat_id,)) or 0
+
+
 async def payments_of_owner(user_id: int, days: int = 30) -> list[dict]:
     """Paid entries into the owner's groups approved in the last `days` days: per group and currency, how many
     and how much (/stats)."""

@@ -4,6 +4,7 @@ from aiogram import F, Router
 from aiogram.types import ChatMemberUpdated
 
 from pkg.repository import user_repository
+from pkg.service import onboarding
 from pkg.system.logger import logger
 
 
@@ -17,5 +18,7 @@ def private_status_router() -> Router:
             await user_repository.set_blocked(str(event.chat.id), blocked)
         except Exception as e:
             logger.error(e, 'Private status: cannot save', event.chat.id, blocked)
+        if blocked:
+            await onboarding.step(event.chat.id, event.chat.username, 'blocked')
 
     return router

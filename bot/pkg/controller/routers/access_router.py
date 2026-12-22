@@ -19,10 +19,10 @@ from framework.system import telegram_exceptions, telegram_types
 from lib.language import localization
 from pkg.controller.routers.quick_actions_router import QuickAction, _managed_chat, lift_restriction
 from pkg.repository import access_repository, allowed_user_repository
-from pkg.service import access, access_payments
+from pkg.service import access, access_payments, ads
 from pkg.service.access import Requests
 from pkg.service.access_messages import (callback, declined_message, request_markup, request_member, request_text,
-                                         send_request, tell_member_decision)
+                                         send_request, sold, tell_member_decision)
 from pkg.service.allowed_user import AllowedUser, full_name
 from pkg.service.chat import Chat
 from pkg.service.member_alerts import access_buttons, format_date, save_token
@@ -61,7 +61,7 @@ async def member_page(chat_id: int, user, language_code: str | None) -> tuple[st
     chat = await Chat.find(chat_id)
     if chat is None:
         return _text(['member', 'not_found'], language_code), None
-    mode = access.effective_mode(chat, await Chat.owner_tariff_id(chat['id']))
+    mode = await access.mode_now(chat)
     if mode == 'off':
         return _text(['member', 'off'], language_code), None
     # The group's own admins write without access, unless the owner checks them too
@@ -74,7 +74,7 @@ async def member_page(chat_id: int, user, language_code: str | None) -> tuple[st
     current = await access.current_access(chat['id'], str(user.id), user.username)
     lines = [_text(['member', 'title'], language_code, chat_name=html.escape(await Chat.name_of(chat)))]
     if current is None:
-        lines.append(_text(['member', 'intro'], language_code))
+        lines.append(_text(['member', 'intro_ads' if ads.mode_on(chat) else 'intro'], language_code))
     if chat.get('access_terms'):
         lines.append(f"<blockquote>{html.escape(chat['access_terms'])}</blockquote>")
 
@@ -203,7 +203,7 @@ def access_router() -> Router:
         language_code = call.from_user.language_code
         chat = await Chat.find(int(data.get('c') or 0))
         chosen = access.plan_for(chat, int(data.get('d') or 0)) if chat else None
-        if chosen is None or access.effective_mode(chat, await Chat.owner_tariff_id(chat['id'])) != 'paid':
+        if chosen is None or (await access.mode_now(chat)) != 'paid':
             await call.answer(_text(['member', 'toasts', 'unavailable'], language_code), show_alert=True)
             if chat is not None:
                 await _show_page(call, chat['id'])
@@ -260,7 +260,7 @@ def access_router() -> Router:
         if chat is None:
             await call.answer(_text(['member', 'not_found'], language_code), show_alert=True)
             return
-        mode = access.effective_mode(chat, await Chat.owner_tariff_id(chat['id']))
+        mode = await access.mode_now(chat)
         days = int(data.get('d') if data.get('d') is not None else -1)
         chosen = access.plan_for(chat, days) if days >= 0 else None
         if (days < 0 and mode != 'request') or (days >= 0 and (mode != 'paid' or chosen is None)):
@@ -364,7 +364,8 @@ def access_router() -> Router:
             return
         request, chat = found
         days = int(data.get('d') or 0)
-        if days and not Tariff.is_paid(await Chat.owner_tariff_id(chat['id'])):
+        # A term for free is a paid feature; the term someone has paid for is what the free sales are about
+        if days and request['kind'] == 'request' and not Tariff.is_paid(await Chat.owner_tariff_id(chat['id'])):
             await call.answer(localization.get_message(['alerts', 'paid_only'], language_code), show_alert=True)
             return
         if await Requests.decide(request['id'], 'approved', str(call.from_user.id)) is None:
@@ -397,6 +398,8 @@ def access_router() -> Router:
 
         chat_info = await Chat.load_info(str(chat['service_id']))
         await tell_member_decision(chat, request, entry, True, chat_info.get('nickname'))
+        if request['kind'] == 'paid_manual':
+            await sold(chat)
 
     @router.callback_query(QuickAction('aj'))
     async def reject(call: CallbackQuery, data: dict):

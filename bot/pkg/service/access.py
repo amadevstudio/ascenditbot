@@ -190,10 +190,30 @@ def plan_text(plan: dict, language_code: str | None) -> str:
 
 # The mode members see
 
-def effective_mode(chat: dict, owner_tariff_id: int | None) -> str:
-    """Paid entry needs prices, a way to pay and a paid tariff; without them members can still ask."""
+# On the free tariff the bot sells this many entries for a group before it asks for a tariff: the owner pays once
+# the bot has earned them something, not for the hope of it
+FREE_SALES = 3
+
+
+async def sales_left(chat_id: int, owner_tariff_id: int | None) -> int | None:
+    """How many more entries the group may sell on the free tariff; None when there is no such limit."""
+    if Tariff.is_paid(owner_tariff_id):
+        return None
+    return max(0, FREE_SALES - await access_repository.sales_count(chat_id))
+
+
+async def mode_now(chat: dict) -> str:
+    from pkg.repository import chat_repository
+    if (chat.get('access_mode') or 'off') != 'paid':
+        return chat.get('access_mode') or 'off'
+    return effective_mode(chat, await sales_left(chat['id'], await chat_repository.owner_tariff_id(chat['id'])))
+
+
+def effective_mode(chat: dict, left: int | None) -> str:
+    """Paid entry needs prices, a way to pay and a paid tariff or free sales left (`left`, see sales_left);
+    without them members can still ask."""
     mode = chat.get('access_mode') or 'off'
-    if mode == 'paid' and (not Tariff.is_paid(owner_tariff_id) or not plans_of(chat) or not ready_to_pay(chat)):
+    if mode == 'paid' and (left == 0 or not plans_of(chat) or not ready_to_pay(chat)):
         return 'request'
     return mode
 

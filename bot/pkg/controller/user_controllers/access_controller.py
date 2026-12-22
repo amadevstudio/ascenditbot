@@ -16,7 +16,7 @@ from framework.repository.storage_connection import Storage
 from framework.system.bot_setup import bot
 from lib.language import localization
 from pkg.controller.user_controllers.common_controller import raise_error
-from pkg.service import access
+from pkg.service import access, ads, onboarding
 from pkg.service.access import Requests
 from pkg.service.access_messages import send_declined, send_request
 from pkg.service.access_providers import cryptobot, hook_key, tribute, yoomoney
@@ -77,6 +77,7 @@ async def _render(params: ControllerParams, chat: dict, notice: str | None = Non
     mode = chat.get('access_mode') or 'off'
     tariff_id = await Chat.owner_tariff_id(chat['id'])
     paid_tariff = Tariff.is_paid(tariff_id)
+    left = await access.sales_left(chat['id'], tariff_id)
     chat_name = html.escape(await Chat.name_of(chat))
 
     lines = [_text(['title'], language_code, chat_name=chat_name)]
@@ -92,7 +93,7 @@ async def _render(params: ControllerParams, chat: dict, notice: str | None = Non
 
     def mode_button(choice: str) -> dict:
         mark = _text(['buttons', 'current'], language_code) if choice == current else ''
-        lock = _text(['buttons', 'locked'], language_code) if choice == 'paid' and not paid_tariff else ''
+        lock = _text(['buttons', 'locked'], language_code) if choice == 'paid' and left == 0 else ''
         return _button(mark + lock + _text(['buttons', 'modes', choice], language_code),
                        {'tp': 'acc_mode', 'm': choice})
 
@@ -124,8 +125,10 @@ async def _render(params: ControllerParams, chat: dict, notice: str | None = Non
         pending = await Requests.pending_count(chat['id'])
         if pending:
             lines.append(_text(['pending'], language_code, count=pending))
-        if mode == 'paid' and access.effective_mode(chat, tariff_id) != 'paid':
-            lines.append(_text(['paid_fallback' if not paid_tariff else 'paid_incomplete'], language_code))
+        if mode == 'paid' and access.effective_mode(chat, left) != 'paid':
+            lines.append(_text(['paid_fallback' if left == 0 else 'paid_incomplete'], language_code))
+        elif mode == 'paid' and not paid_tariff:
+            lines.append(_text(['free_sales'], language_code, left=left, total=access.FREE_SALES))
         if chat.get('everyone_can_write'):
             lines.append(_text(['everyone_note'], language_code))
 
@@ -167,6 +170,9 @@ async def _render(params: ControllerParams, chat: dict, notice: str | None = Non
     else:
         rows.append([go_back_inline_button(language_code)])
 
+    if mode == 'paid' and access.effective_mode(chat, left) == 'paid':
+        await onboarding.step(params['message'].chat.id, params['message'].chat.username, 'paid_entry',
+                              await Chat.name_of(chat), anyone=True)
     await message_sender(params['message'].chat.id, message_structures=[{
         'type': 'text', 'text': "\n\n".join(lines), 'reply_markup': rows, 'parse_mode': 'HTML',
         'disable_web_page_preview': True}])
@@ -363,7 +369,7 @@ async def set_mode(params: ControllerParams):
     mode = params['state_data'].get('m')
     if mode not in access.OUTSIDER_MODES:
         return
-    if mode == 'paid' and not Tariff.is_paid(await Chat.owner_tariff_id(chat['id'])):
+    if mode == 'paid' and await access.sales_left(chat['id'], await Chat.owner_tariff_id(chat['id'])) == 0:
         await notify(call, params['message'], _text(['errors', 'paid_only'], language_code), alert=True)
         return
     # Quietly and "tell me" are no way in, only the owner's alerts on or off
@@ -402,7 +408,7 @@ async def post(params: ControllerParams):
     if chat is None:
         return
     text = _text(['post_confirm'], language_code, chat_name=html.escape(await Chat.name_of(chat)),
-                 text=html.escape(localization.get_message(['access', 'group_post', 'text'], language_code)),
+                 text=html.escape(localization.get_message(['access', 'group_post', 'text_ads' if ads.mode_on(chat) else 'text'], language_code)),
                  button=html.escape(localization.get_message(['access', 'group_post', 'button'], language_code)))
     await message_sender(params['message'].chat.id, message_structures=[{
         'type': 'text', 'text': text, 'parse_mode': 'HTML', 'reply_markup': [
@@ -434,7 +440,7 @@ async def post_go(params: ControllerParams):
             pass  # deleted by hand already, or too old for the bot to delete
     try:
         sent = await bot.send_message(int(chat['service_id']), localization.get_message(
-            ['access', 'group_post', 'text'], language_code), reply_markup=markup)
+            ['access', 'group_post', 'text_ads' if ads.mode_on(chat) else 'text'], language_code), reply_markup=markup)
     except (telegram_exceptions.TelegramBadRequest, telegram_exceptions.TelegramForbiddenError) as e:
         logger.warning('Cannot post the way in to a group', chat['service_id'], e)
         await notify(call, params['message'], _text(['toasts', 'post_failed'], language_code), alert=True)

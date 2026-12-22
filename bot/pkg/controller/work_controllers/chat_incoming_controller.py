@@ -1,6 +1,7 @@
 import datetime
 import time
 
+from aiogram.enums import ContentType
 from aiogram.types import EphemeralMessageParameters
 
 from framework.system import telegram_types, telegram_exceptions
@@ -11,7 +12,7 @@ from pkg.service import access
 from pkg.service.chat import Chat
 from pkg.service.allowed_user import full_name
 from pkg.service.member_alerts import MemberAlerts
-from pkg.service import post_limit, topics
+from pkg.service import ads, post_limit, topics
 from pkg.service.post_limit import PostLimit
 from pkg.service.tariff import Tariff
 from pkg.system.logger import logger
@@ -20,6 +21,14 @@ from pkg.system.logger import logger
 _NOTICE_INTERVAL_SECONDS = 600
 _last_notice: dict[tuple[int, int, str], float] = {}
 _TELEGRAM_SERVICE_ID = 777000
+# What a member posts. Everything else (joins, pins, boosts, video chats, a changed timer...) is Telegram's own
+# message about the group: never removed. A type this aiogram does not know yet is taken for a post
+_POSTS = {
+    ContentType.UNKNOWN, ContentType.TEXT, ContentType.ANIMATION, ContentType.AUDIO, ContentType.DOCUMENT,
+    ContentType.LIVE_PHOTO, ContentType.PAID_MEDIA, ContentType.PHOTO, ContentType.STICKER, ContentType.STORY,
+    ContentType.VIDEO, ContentType.VIDEO_NOTE, ContentType.VOICE, ContentType.CHECKLIST, ContentType.CONTACT,
+    ContentType.DICE, ContentType.GAME, ContentType.POLL, ContentType.VENUE, ContentType.LOCATION,
+    ContentType.INVOICE, ContentType.GIVEAWAY, ContentType.RICH_MESSAGE}
 
 
 async def incoming_chat_message(message: telegram_types.Message, edited: bool = False):
@@ -38,18 +47,21 @@ async def incoming_chat_message(message: telegram_types.Message, edited: bool = 
             await topics.seen(chat_data['id'], message)
         return
 
-    # Messages of bots, of anonymous admins (GroupAnonymousBot), of members writing as a channel (Channel_Bot)
-    # and the posts a linked channel forwards to its discussion group (sent by 777000, "Telegram") stay
-    if message.from_user.is_bot or message.is_automatic_forward or message.from_user.id == _TELEGRAM_SERVICE_ID:
+    # Someone writing as a channel (from Channel_Bot): the whitelist is for them too, see _as_channel
+    channel = message.sender_chat if message.sender_chat is not None \
+        and message.sender_chat.type == 'channel' and not message.is_automatic_forward else None
+
+    # Messages of bots, of anonymous admins (GroupAnonymousBot) and the posts a linked channel forwards to its
+    # discussion group (sent by 777000, "Telegram") stay
+    if channel is None and (message.from_user.is_bot or message.is_automatic_forward
+                            or message.from_user.id == _TELEGRAM_SERVICE_ID):
         return
 
-    # Service messages (joins, pins, a new title, a topic created or renamed) are Telegram's, not the member's
-    if message.new_chat_members or message.left_chat_member or message.pinned_message \
-            or message.new_chat_title or message.new_chat_photo or message.delete_chat_photo \
-            or message.forum_topic_created or message.forum_topic_edited or message.forum_topic_closed \
-            or message.forum_topic_reopened or message.general_forum_topic_hidden \
-            or message.general_forum_topic_unhidden:
+    if message.content_type not in _POSTS:
         return
+
+    # Before anything is awaited: the other photos of an album are handled at the same time as this one
+    is_ad = ads.is_ad(message)
 
     chat_service_id: int = message.chat.id
     sender = message.from_user
@@ -66,6 +78,10 @@ async def incoming_chat_message(message: telegram_types.Message, edited: bool = 
     if topic is not None and not topic['protected']:
         return
 
+    if channel is not None:
+        await _as_channel(message, chat_data, channel, is_ad)
+        return
+
     privileges = await allowed_user_repository.get_privileges(
         str(chat_service_id), str(sender.id), sender.username)
     whitelisted = privileges is not None and privileges['active']
@@ -73,7 +89,9 @@ async def incoming_chat_message(message: telegram_types.Message, edited: bool = 
         await allowed_user_repository.remember_member(
             privileges['id'], str(sender.id), sender.username, full_name(sender))
 
-    allowed = whitelisted or chat_data.get('everyone_can_write', False)
+    # Everyone writes, but links and reposts are for the whitelist: the rest of what a member says stays
+    ads_only = ads.mode_on(chat_data)
+    allowed = whitelisted or chat_data.get('everyone_can_write', False) or (ads_only and not is_ad)
     is_admin = None
 
     # The owner and the admins write without being on the whitelist (moderated_chats.allow_administrators)
@@ -89,8 +107,9 @@ async def incoming_chat_message(message: telegram_types.Message, edited: bool = 
         if edited:
             await notify_removed(message, chat_data['id'], free_topics)
             return
-        # A mute is for the whole group: with a free topic it would keep the member out of it too
-        if not free_topics:
+        # A mute is for the whole group: with a free topic it would keep the member out of it too, and where
+        # everyone writes a link is no reason to silence a member
+        if not free_topics and not ads_only:
             await Chat.restrict_user(
                 chat_service_id, sender.id, chat_data.get('restriction_duration_minutes', 5), message.chat.type,
                 is_admin=is_admin)
@@ -98,8 +117,25 @@ async def incoming_chat_message(message: telegram_types.Message, edited: bool = 
         await MemberAlerts.removed(chat_data, message, topic_name=topic['name'] if topic is not None else None)
         return
 
-    if not edited:
+    # Where only links and reposts need access, the limit is for them, not for the talk
+    if not edited and (is_ad or not ads_only):
         await _apply_post_limit(message, chat_data, is_admin)
+
+
+async def _as_channel(message: telegram_types.Message, chat_data: dict, channel: telegram_types.Chat, is_ad: bool):
+    """A member may write as a channel of theirs, and Telegram does not say who it is: without this check any
+    outsider with a channel would get past the whitelist. The group's linked channel and the channels on the
+    whitelist (by @name or id) write. The message only goes: there is nobody to mute or to tell."""
+    if chat_data.get('everyone_can_write', False) or (ads.mode_on(chat_data) and not is_ad):
+        return
+    privileges = await allowed_user_repository.get_privileges(
+        str(message.chat.id), str(channel.id), channel.username)
+    if privileges is not None and privileges['active']:
+        return
+    if await Chat.linked_channel_id(message.chat.id) in (channel.id, None):
+        return
+    if await _remove(message):
+        await chat_repository.count_removed(chat_data['id'])
 
 
 async def _apply_post_limit(message: telegram_types.Message, chat_data: dict, is_admin: bool | None):
@@ -115,7 +151,7 @@ async def _apply_post_limit(message: telegram_types.Message, chat_data: dict, is
     if not Tariff.is_paid(await Chat.owner_tariff_id(chat_data['id'])):
         return
 
-    next_at = PostLimit.take(message.chat.id, message.from_user.id, *limit)
+    next_at = PostLimit.take(message.chat.id, message.from_user.id, *limit, album=message.media_group_id)
     if next_at is None:
         return
     if not await _remove(message):
@@ -174,11 +210,13 @@ async def notify_removed(message: telegram_types.Message, chat_id: int, free_top
     free_line = "\n\n" + localization.get_message(
         ['work', 'removed_notice', 'free_topics'], language_code) if free_topics else ''
     chat = await Chat.find(chat_id)
-    if chat is not None and access.effective_mode(chat, await Chat.owner_tariff_id(chat_id)) != 'off':
-        await _ephemeral(message, localization.get_message(['access', 'notice'], language_code,
-                                                           link=access.join_link(chat_id)) + free_line)
+    key = 'ads' if chat is not None and ads.mode_on(chat) else 'text'
+    if chat is not None and await access.mode_now(chat) != 'off':
+        await _ephemeral(message, localization.get_message(
+            ['access', 'notice_ads' if key == 'ads' else 'notice'], language_code,
+            link=access.join_link(chat_id)) + free_line)
         return
-    text = localization.get_message(['work', 'removed_notice', 'text'], language_code) + free_line
+    text = localization.get_message(['work', 'removed_notice', key], language_code) + free_line
     if await Chat.owner_tariff_id(chat_id) == Tariff.FREE_TARIFF_ID:
         text += "\n\n" + localization.get_message(['work', 'removed_notice', 'promo'], language_code)
     await _ephemeral(message, text)

@@ -73,17 +73,26 @@ async def test_prices_are_read_the_way_people_write_them(bench: Bench):
     assert parse_plans("30", 'RUB')[1] == ['30'] and parse_plans("0 100", 'RUB')[0][0]['days'] == 0
 
 
+async def _sold_three(bench: Bench, chat: dict):
+    """The free sales of the group are used up."""
+    await bench.sql("INSERT INTO access_requests (moderated_chat_id, user_service_id, kind, days, amount, currency, "
+                    "status, decided_at, created_at, updated_at) SELECT $1, (9000 + n)::text, 'paid_manual', 30, 100, "
+                    "'RUB', 'approved', NOW(), NOW(), NOW() FROM generate_series(1, 3) AS n", chat['id'])
+
+
 # The owner's side
 
 async def test_owner_walks_through_paid_entry(bench: Bench):
-    """paid entry: locked on the free tariff; on a paid one, prices (step 1) then the way to pay (step 2)"""
+    """paid entry: locked on the free tariff once the free sales are over; on a paid one, prices (step 1) then the
+    way to pay (step 2)"""
     chat = await _scene(bench, paid=False)
+    await _sold_three(bench, chat)
     await bench.private_message(OWNER, f'/start chat_{chat["id"]}')
     await bench.tap(OWNER, '{"tp":"chat_access"}')
     page = _last_to(bench, OWNER)
     assert '🔒 💳 За плату' in [b['text'] for b in _buttons(page)], _buttons(page)
     await bench.tap(OWNER, '{"tp":"acc_mode","m":"paid"}')
-    assert 'платных тарифах' in bench.telegram.calls_of('answerCallbackQuery')[-1].text
+    assert 'нужен тариф' in bench.telegram.calls_of('answerCallbackQuery')[-1].text
     [row] = await bench.sql('SELECT access_mode FROM moderated_chats')
     assert row['access_mode'] == 'off'
 
@@ -316,8 +325,9 @@ async def test_member_cancels_the_request(bench: Bench):
 
 
 async def test_paid_entry_falls_back_to_requests_without_a_paid_tariff(bench: Bench):
-    """the owner's tariff ended: members can still ask, for free"""
+    """the owner's tariff ended and the free sales are over: members can still ask, for free"""
     chat = await _paid_scene(bench)
+    await _sold_three(bench, chat)
     await bench.sql('UPDATE user_tariff_connections SET tariff_id = 0')
     await bench.private_message(BUYER, f'/start j_{chat["id"]}')
     assert [b['text'] for b in _buttons(_last_to(bench, BUYER))] == ['📨 Попросить доступ']

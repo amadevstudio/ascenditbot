@@ -90,13 +90,37 @@ owner_tools_messages = {
                   "отправите /bonus."
         },
     },
+    # The bot's page and the empty chat before /start (pkg/service/bot_commands.py), plain text: Telegram takes up to
+    # 120 characters for "about" and 512 for "description"
+    'profile': {
+        'about': {
+            'en': "Everyone writes in your group, links only by access. Whitelist, posting limits, paid access. "
+                  "One group is free.",
+            'ru': "В группе пишут все, а ссылки только по доступу. Белый список, лимит постов, платный вход. Одна "
+                  "группа бесплатно."
+        },
+        'description': {
+            'en': "I keep order in groups of ads and announcements.\n\n"
+                  "● Everyone writes, but links and reposts need access. Or only the whitelist writes\n"
+                  "● Access for 7 or 30 days that ends on its own\n"
+                  "● A posting limit, 1 ad a day for example\n"
+                  "● People ask you for access or pay you directly, no commission\n\n"
+                  "One group is free. Tap Start.",
+            'ru': "Слежу за порядком в группах объявлений.\n\n"
+                  "● Пишут все, а ссылки и репосты только по доступу. Или пишет только белый список\n"
+                  "● Доступ на 7 или 30 дней, который сам заканчивается\n"
+                  "● Лимит постов, например 1 объявление в день\n"
+                  "● Доступ просят у вас или оплачивают вам напрямую, без комиссии\n\n"
+                  "Одна группа бесплатно. Нажмите Start."
+        },
+    },
     'welcome': {
         'introduction': {
             'en':
                 "Hi! I keep your group clean: only the people you allow can write in it, everyone else's "
                 "messages are deleted at once.\n\n"
                 "Made for groups of ads and announcements, where the right to post is worth something:\n"
-                "● a whitelist by nickname, id or a forwarded message\n"
+                "● a whitelist, or everyone writes and only links and reposts need access\n"
                 "● access for 7 or 30 days, ending on its own\n"
                 "● a posting limit: 1 ad a day, 3 an hour, 10 in 2 days\n"
                 "● a message when a stranger writes, with \"Allow\" in one tap\n"
@@ -106,12 +130,28 @@ owner_tools_messages = {
                 "Привет! Я слежу за порядком в группе: писать в ней могут только те, кого вы разрешили, "
                 "остальные сообщения сразу удаляются.\n\n"
                 "Сделан для групп объявлений и рекламы, где право писать чего-то стоит:\n"
-                "● белый список по нику, id или пересланному сообщению\n"
+                "● белый список, или пишут все, а ссылки и репосты только по доступу\n"
                 "● доступ на 7 или 30 дней, который сам заканчивается\n"
                 "● лимит постов: 1 объявление в день, 3 в час, 10 за 2 дня\n"
                 "● сообщение, когда пишет посторонний, и \"Разрешить\" в одно нажатие\n"
                 "● посторонние просят доступ или платят вам, вы подтверждаете в одно нажатие\n\n"
                 "Одна группа бесплатно."
+        },
+        # HTML, under the introduction on the first screen
+        'add_hint': {
+            'en': "👇 Tap <b>➕ Add to a group</b> and pick your group: the bot connects itself, it takes a minute.",
+            'ru': "👇 Нажмите <b>➕ Добавить в группу</b> и выберите группу: бот подключится сам, это минута."
+        },
+    },
+    # A day after /start, to whoever has no group yet (pkg/service/onboarding.py), HTML
+    'onboarding': {
+        'reminder': {
+            'en': "Your group is not connected yet. You can try the bot on any group of yours, even a test one: "
+                  "tap <b>➕ Add to a group</b> below and pick it, the bot connects itself. It takes a minute.\n\n"
+                  "If something did not work or is unclear, write to us, we will help.",
+            'ru': "Группа пока не подключена. Попробовать бота можно на любой своей группе, даже тестовой: "
+                  "нажмите <b>➕ Добавить в группу</b> ниже и выберите её, бот подключится сам. Это минута.\n\n"
+                  "Если что-то не получилось или непонятно, напишите нам, поможем."
         },
     },
     'help': {
@@ -221,6 +261,10 @@ owner_tools_messages = {
                     'en': "Who writes: everyone (whitelist: {count})",
                     'ru': "Кто пишет: все (в белом списке: {count})"
                 },
+                'ads': {
+                    'en': "Who writes: everyone; links and reposts: the whitelist ({count}) and admins",
+                    'ru': "Кто пишет: все, а ссылки и репосты – белый список ({count}) и админы"
+                },
                 'whitelist': {
                     'en': "Who writes: the whitelist ({count}) and admins",
                     'ru': "Кто пишет: белый список ({count}) и админы"
@@ -321,6 +365,10 @@ owner_tools_messages = {
                     'en': "Who writes: everyone",
                     'ru': "Кто пишет: все"
                 },
+                'ads': {
+                    'en': "Who writes: everyone, links by access",
+                    'ru': "Кто пишет: все, ссылки по доступу"
+                },
                 'whitelist': {
                     'en': "Who writes: whitelist",
                     'ru': "Кто пишет: белый список"
@@ -355,6 +403,12 @@ owner_tools_messages = {
                 }
             },
             'who_toast': {
+                'ads': {
+                    'en': "Everyone can write now. Messages with links and reposts from channels are deleted, unless "
+                          "the author is on the whitelist or is an admin",
+                    'ru': "Теперь пишут все. Сообщения со ссылками и репосты из каналов удаляются, если автора нет "
+                          "в белом списке и он не админ"
+                },
                 'everyone': {
                     'en': "Everyone can write now. Set a posting limit, if needed",
                     'ru': "Теперь пишут все. При необходимости задайте лимит постов"
@@ -926,10 +980,14 @@ owner_tools_messages = {
             },
             'pending': {'en': "⏳ Waiting for your answer: {count}", 'ru': "⏳ Ждут ответа: {count}"},
             'paid_fallback': {
-                'en': "⚠️ Paid entry works on a paid tariff; until then members see entry by request. "
-                      "More: /subscription",
-                'ru': "⚠️ Платный вход работает на платном тарифе, пока участники видят вход по заявке. "
-                      "Подробнее: /subscription"
+                'en': "⚠️ The free sales are over: paid entry now needs a tariff, until then members see entry by "
+                      "request. More: /subscription",
+                'ru': "⚠️ Бесплатные продажи закончились: для платного входа нужен тариф, пока участники видят вход "
+                      "по заявке. Подробнее: /subscription"
+            },
+            'free_sales': {
+                'en': "🎁 Free sales left: {left} of {total}. After that paid entry needs a tariff.",
+                'ru': "🎁 Осталось бесплатных продаж: {left} из {total}. Дальше для платного входа нужен тариф."
             },
             'paid_incomplete': {
                 'en': "⚠️ Set prices and a way to pay to turn payment on. Until then members see entry by request.",
@@ -1055,8 +1113,8 @@ owner_tools_messages = {
                 },
                 'too_long': {'en': "Too long: {length} characters, up to {max} fit.",
                              'ru': "Слишком длинно: {length} знаков, можно до {max}."},
-                'paid_only': {'en': "Paid entry is on paid tariffs. More: /subscription",
-                              'ru': "Платный вход есть на платных тарифах. Подробнее: /subscription"},
+                'paid_only': {'en': "The free sales are over: paid entry needs a tariff. More: /subscription",
+                              'ru': "Бесплатные продажи закончились: для платного входа нужен тариф. Подробнее: /subscription"},
                 'not_editing': {'en': "Pick what to change with the buttons below.",
                                 'ru': "Выберите кнопкой ниже, что изменить."},
                 'yoomoney_wallet': {'en': "❌ That is not a YooMoney wallet number: 15 to 20 digits starting with 41.",
@@ -1114,6 +1172,8 @@ owner_tools_messages = {
         },
         # Plain text: the message posted in the group, and the line added to the notice about a deleted message
         'group_post': {
+            'text_ads': {'en': "✍️ Everyone can write here. To post links and ads, get access with the button.",
+                         'ru': "✍️ Писать здесь могут все. Чтобы публиковать ссылки и рекламу, получите доступ по кнопке."},
             'text': {'en': "✍️ Only members on the list write in this group. To get access, tap the button.",
                      'ru': "✍️ Писать в группе могут участники из списка. Чтобы получить доступ, нажмите кнопку."},
             'button': {'en': "🔑 Get access", 'ru': "🔑 Получить доступ"},
@@ -1157,6 +1217,12 @@ owner_tools_messages = {
             'ru': "Ваше сообщение удалено: писать в этой группе могут только участники из списка.\n\n"
                   "Получить доступ: {link}"
         },
+        'notice_ads': {
+            'en': "Your message is deleted: links and reposts here need access. Everything else you can write "
+                  "freely.\n\nGet access: {link}",
+            'ru': "Ваше сообщение удалено: ссылки и репосты здесь только по доступу. Всё остальное можно писать "
+                  "свободно.\n\nПолучить доступ: {link}"
+        },
         # The member's page of the group
         # /access: the member's groups, HTML
         'mine': {
@@ -1188,6 +1254,8 @@ owner_tools_messages = {
             'title': {'en': "✍️ <b>{chat_name}</b>", 'ru': "✍️ <b>{chat_name}</b>"},
             'intro': {'en': "Only members on the list write in this group.",
                       'ru': "Писать в этой группе могут только участники из списка."},
+            'intro_ads': {'en': "Everyone writes in this group, but links and reposts need access.",
+                          'ru': "Писать в этой группе могут все, а ссылки и репосты – только по доступу."},
             'request_hint': {'en': "Tap the button and the group's owner gets your request.",
                              'ru': "Нажмите кнопку, и владелец группы получит заявку."},
             'paid_hint': {'en': "Pick a term:", 'ru': "Выберите срок:"},
@@ -1329,6 +1397,18 @@ owner_tools_messages = {
                           'ru': "💰 <b>Оплата через {provider}</b>: {member}, {plan}, группа <b>{chat_name}</b>."},
             'paid_auto_until': {'en': "Access is open until {date}.", 'ru': "Доступ открыт до {date}."},
             'paid_auto_forever': {'en': "Access is open for good.", 'ru': "Доступ открыт навсегда."},
+            'free_sales_left': {
+                'en': "🎁 A sale in <b>{chat_name}</b>. Free sales left: {left} of {total}, then paid entry needs a "
+                      "tariff.",
+                'ru': "🎁 Продажа в <b>{chat_name}</b>. Осталось бесплатных продаж: {left} из {total}, дальше для "
+                      "платного входа нужен тариф."
+            },
+            'free_sales_over': {
+                'en': "🎉 The bot has sold access to <b>{chat_name}</b> {total} times, and that was free. To keep "
+                      "selling, pick a tariff. Until then newcomers ask for access and you decide.",
+                'ru': "🎉 Бот продал доступ в <b>{chat_name}</b> уже {total} раза, и это было бесплатно. Чтобы "
+                      "продавать дальше, выберите тариф. Пока его нет, новые просят доступ, а решаете вы."
+            },
             'approved_toast': {'en': "Access given", 'ru': "Доступ открыт"},
             'rejected_toast': {'en': "Declined", 'ru': "Отклонено"},
             'undo_paid': {
@@ -1408,13 +1488,13 @@ owner_tools_messages = {
             'en':
                 "<b>Every tariff</b>: a whitelist, alerts with \"Allow\" in one tap, commands in the group, "
                 "requests for access through the bot.\n"
-                "<b>Paid tariffs</b> add access for 7 or 30 days, posting limits (1 a day, 3 an hour, 10 in 2 days…) and paid "
-                "entry: newcomers pay you for a term.",
+                "<b>Paid entry</b>, when newcomers pay you for a term: the first 3 sales on any tariff, then on paid ones.\n"
+                "<b>Paid tariffs</b> add access for 7 or 30 days and posting limits (1 a day, 3 an hour, 10 in 2 days…).",
             'ru':
                 "<b>На любом тарифе</b>: белый список, оповещения с \"Разрешить\" в одно нажатие, команды в группе, "
                 "заявки на доступ через бота.\n"
-                "<b>Платные тарифы</b> добавляют доступ на 7 или 30 дней, лимит постов (1 в день, 3 в час, 10 за 2 дня…) и "
-                "платный вход: новые платят вам за срок."
+                "<b>Платный вход</b>, когда новые платят вам за срок: первые 3 продажи на любом тарифе, дальше на платных.\n"
+                "<b>Платные тарифы</b> добавляют доступ на 7 или 30 дней и лимит постов (1 в день, 3 в час, 10 за 2 дня…)."
         },
     },
 }

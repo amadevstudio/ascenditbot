@@ -371,7 +371,7 @@ async def test_made_admin_connects_the_group(bench: Bench):
     [chat] = await bench.sql('SELECT service_id FROM moderated_chats')
     assert chat['service_id'] == str(GROUP)
     texts = bench.telegram.texts_to(OWNER['id'])
-    assert texts[0] == localization.get_message(['group', 'auto_connected'], 'ru', chat_name=f'Group {GROUP}')
+    assert texts[0].startswith(localization.get_message(['group', 'auto_connected'], 'ru', chat_name=f'Group {GROUP}'))
     assert any('Модерация включена' in text for text in texts), texts
 
 
@@ -414,7 +414,7 @@ async def test_select_a_group_adds_the_bot_with_rights_and_shows_one_page(bench:
     await bench.private_message(OWNER, None, chat_shared={'request_id': 1, 'chat_id': GROUP})
     connected = localization.get_message(['group', 'auto_connected'], 'ru', chat_name=f'Group {GROUP}')
     texts = bench.telegram.texts_to(OWNER['id'])
-    assert texts.count(connected) == 1, texts
+    assert len([text for text in texts if text.startswith(connected)]) == 1, texts
     assert len([text for text in texts if 'Модерация включена' in text]) == 1, texts
     assert len(await bench.sql('SELECT * FROM moderated_chats')) == 1
 
@@ -451,7 +451,8 @@ async def test_page_switch_mode_and_limit(bench: Bench):
     and says what is wrong with nonsense"""
     _, chat = await _scene(bench, paid=True)
     await _open_page(bench, chat)
-    await bench.tap(OWNER, json.dumps({'tp': 'switch_mode'}))
+    for _ in range(2):  # links by access, then everyone
+        await bench.tap(OWNER, json.dumps({'tp': 'switch_mode'}))
     await bench.tap(OWNER, json.dumps({'tp': 'chat_post_limit'}))
     page = _shown(bench)
     assert 'Лимит постов' in page.text and 'без лимита' in page.text and 'платном' not in page.text, page.text
@@ -497,8 +498,8 @@ async def test_page_check_admins_too(bench: Bench):
 
 
 async def test_page_hints_paid_entry_once_someone_may_write(bench: Bench):
-    """the group's page: first the hint to fill the whitelist; with someone on it, on a paid tariff, the hint
-    that people can pay to write; gone once outsiders pay, and on the free tariff"""
+    """the group's page: first the hint to fill the whitelist; with someone on it, the hint that people can
+    pay to write (on the free tariff too: the first sales are free); gone once outsiders pay"""
     hint = 'Хотите, чтобы за право писать платили?'
     _, chat = await _scene(bench, paid=True)
     await _open_page(bench, chat)
@@ -513,7 +514,7 @@ async def test_page_hints_paid_entry_once_someone_may_write(bench: Bench):
     await bench.sql("UPDATE moderated_chats SET access_mode = 'off'")
     await bench.sql("UPDATE user_tariff_connections SET tariff_id = 0")
     await _open_page(bench, chat)
-    assert hint not in _shown(bench).text
+    assert hint in _shown(bench).text
 
 
 async def test_page_limit_is_paid(bench: Bench):

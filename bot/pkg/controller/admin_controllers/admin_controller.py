@@ -93,6 +93,7 @@ def format_stats(stats: dict) -> str:
         (f"белые списки {groups['whitelisted']}" + (f", на срок {groups['timed']}" if groups['timed'] else ""))
         if groups['whitelisted'] else "",
         f"лимит постов {groups['limited']}" if groups['limited'] else "",
+        f"ссылки по доступу {groups['ads']}" if groups['ads'] else "",
         f"пишут все {groups['everyone']}" if groups['everyone'] else ""]))
     payments = ", ".join(
         f"{_plural(row['count'], 'платёж', 'платежа', 'платежей')} на "

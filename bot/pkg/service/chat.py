@@ -6,6 +6,7 @@ from typing import TypedDict, List, Literal
 from framework.system import telegram_types, telegram_exceptions
 
 import pkg.repository.chat_repository
+from framework.repository.storage_connection import Storage
 from framework.system.bot_setup import bot
 from pkg.repository import chat_repository
 from pkg.service.service import Service
@@ -80,6 +81,22 @@ class Chat(Service):
         if isinstance(chat_member, dict):
             return False
         return chat_member.status in ('creator', 'administrator')
+
+    @classmethod
+    async def linked_channel_id(cls, chat_service_id: int) -> int | None:
+        """The channel this group is the discussion of, 0 when there is none; None when Telegram did not say.
+        Asked once an hour."""
+        connection, key = Storage().connection, f'linked_channel:{chat_service_id}'
+        known = connection.get(key)
+        if known is not None:
+            return int(known)
+        try:
+            linked = (await cls.BOT.get_chat(chat_service_id)).linked_chat_id or 0
+        except Exception as e:
+            logger.warning('Cannot ask for the linked channel', chat_service_id, e)
+            return None
+        connection.set(key, linked, ex=3600)
+        return linked
 
     @classmethod
     async def bot_rights_problem(cls, chat_service_id: int | str) -> Literal['no_rights', 'not_in_group'] | None:

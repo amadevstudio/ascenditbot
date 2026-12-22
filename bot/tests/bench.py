@@ -136,6 +136,12 @@ class FakeTelegram(BaseSession):
                 'unlimited_gifts': False, 'limited_gifts': False, 'unique_gifts': False,
                 'premium_subscription': False, 'gifts_from_channels': False}, **self.chats[chat_id]}
 
+        if name in ('getMyShortDescription', 'getMyDescription'):
+            return {'short_description' if 'Short' in name else 'description': ''}
+
+        if name == 'createInvoiceLink':
+            return f'https://t.me/$invoice{next(self._message_ids)}'
+
         if method.__returning__ is bool:
             return True
 
@@ -277,14 +283,22 @@ class Bench:
         await self.feed({'message': message})
         return message
 
-    async def private_message(self, user: dict, text: str | None, **extra) -> dict:
+    @staticmethod
+    def _private_chat(user: dict) -> dict:
+        """The private chat as Telegram sends it: the person's names, and the username when they have one."""
         chat = {'id': user['id'], 'type': 'private', 'first_name': user.get('first_name', 'Test')}
+        if user.get('username'):
+            chat['username'] = user['username']
+        return chat
+
+    async def private_message(self, user: dict, text: str | None, **extra) -> dict:
+        chat = self._private_chat(user)
         message = self._message(chat, user, text, **extra)
         await self.feed({'message': message})
         return message
 
     async def tap(self, user: dict, data: str, message_id: int = 1) -> None:
-        chat = {'id': user['id'], 'type': 'private', 'first_name': user.get('first_name', 'Test')}
+        chat = self._private_chat(user)
         await self.feed({'callback_query': {
             'id': str(next(self._update_ids)), 'from': user, 'chat_instance': '1', 'data': data,
             'message': {'message_id': message_id, 'date': int(datetime.datetime.now().timestamp()),

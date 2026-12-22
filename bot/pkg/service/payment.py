@@ -1,6 +1,7 @@
 import typing
 
 from framework.controller.message_tools import chat_id_sender
+from framework.repository.storage_connection import Storage
 from lib.language import localization
 from lib.payment.payment import CallableInterface, PaymentProcessor
 from lib.payment.services import robokassa
@@ -102,13 +103,17 @@ class BalanceHandler(Service):
             return
 
         new_balance = funding['balance']
+        bought = await cls._buy_paid_for(user, result, funding['payment_history']['id'])
+        if bought is not None:
+            new_balance -= bought['price']
 
         new_user_tariff_info = await Tariff.user_tariff_info(user['id'])
         if new_user_tariff_info['currency_code'] == result['currency'] and new_user_tariff_info['balance'] != new_balance:
             new_user_tariff_info = {**new_user_tariff_info, 'balance': new_balance}
 
         # Notify user
-        success_message = localization.get_message(['subscription', 'fund', 'success_payment'], language_code)
+        success_message = localization.get_message(
+            ['subscription', 'fund', 'tariff_on' if bought is not None else 'success_payment'], language_code)
         success_message += "\n\n" + localization.get_message(['tariffs', 'current'], language_code) \
                            + "\n" + build_subscription_info(new_user_tariff_info, language_code)
 
@@ -119,7 +124,7 @@ class BalanceHandler(Service):
             'reply_markup': markup
         }])
 
-        # Notify admins
+        # Notify admins. The payment is credited: nothing below may fail it
         telegram_admin_group_id = environment.get('TELEGRAM_ADMIN_GROUP_ID', None)
         if telegram_admin_group_id is not None:
             amount_text = Tariff.format_amount(result['amount'], currency['minor_units'])
@@ -130,10 +135,46 @@ class BalanceHandler(Service):
                     f"New payment from user {user['id']}, email: {user['email']}, "
                     f"amount {amount_text} {result['currency']},"
                     f" new balance {new_balance_text} {result['currency']}"
+                    + (f", tariff {bought['tariff_id']} is on" if bought is not None else "")
             }])
 
         # Check referrer
         await cls.reward_referrer(user, result['amount'], result['currency'])
+
+    # The tariff someone opened the payment page of: a card payment does not say what it was for
+    _INTENT_SECONDS = 3 * 86400
+
+    @classmethod
+    def remember_choice(cls, user_id: int, tariff_id: int) -> None:
+        Storage().connection.set(f'buying:{user_id}', tariff_id, ex=cls._INTENT_SECONDS)
+
+    @classmethod
+    async def _buy_paid_for(cls, user: UserInterface, result: CallableInterface, payment_id: int) -> dict | None:
+        """The payment turns on what it was made for: the tariff named by it (Stars), the one chosen on the payment
+        page, or, on the free tariff, the one that costs exactly this. {'tariff_id', 'price'}, or None when the
+        money just stays on the balance."""
+        connection, key = Storage().connection, f"buying:{user['id']}"
+        currency_code, amount = result['currency'], result['amount']
+        tariff_id, price = result.get('tariff_id'), None
+        if tariff_id is not None:
+            price = amount
+        elif connection.get(key) is not None:
+            tariff_id = int(connection.get(key))
+        elif (await Tariff.user_tariff_info(user['id']))['tariff_id'] == Tariff.FREE_TARIFF_ID:
+            tariff_id = next((tariff['id'] for tariff in await Tariff.tariffs_info_by_currency(currency_code)
+                              if tariff['price'] == amount), None)
+        if tariff_id is None:
+            return None
+        if price is None:
+            chosen = await Tariff.tariff_info_by_currency(tariff_id, currency_code)
+            price = chosen['price'] if chosen is not None else 0
+        bought = await Tariff.buy(user['id'], tariff_id, currency_code, f'payment:{payment_id}', price,
+                                  result.get('extra_days', 0))
+        if 'error' in bought:
+            logger.warning('A payment did not turn the tariff on', user['id'], tariff_id, bought['error'])
+            return None
+        connection.delete(key)
+        return {'tariff_id': tariff_id, 'price': price}
 
     @classmethod
     async def reward_referrer(cls, referral: UserInterface, amount: int, currency_code: str):

@@ -109,19 +109,10 @@ routed_messages = {
                 "из групп в разработке.\nЕсли вы уже в личном диалоге, введите команду /start и попробуйте ещё раз!"
         },
     },
-    'user': {
-        'errors': {
-            'email_is_none': {
-                'en': "To replenish the balance, you must enter an email! Enter it on the /settings page",
-                'ru': "Для пополнения баланса необходимо ввести электронную почту! Заполните её на странице /settings"
-            }
-        }
-    },
-
     'welcome': {
         'lets_begin': {
-            'en': "Let's start!",
-            'ru': "Начнём!"
+            'en': "☰ Menu",
+            'ru': "☰ Меню"
         }
     },
     'menu': {
@@ -541,16 +532,14 @@ routed_messages = {
             'text': {
                 'en':
                     f"{emoji_codes.get('credit_card', '')} Subscription\n\n"
-                    "A subscription allows you to moderate more chats and access new bot features."
-                    " Familiarize yourself with the tariffs by the button \"Select tariff\","
-                    " and then replenish the balance for the required amount using the button \"Top up\"\n\n"
-                    "One chat is moderated for free, forever",
+                    "One group is free, forever. A tariff is for more groups, posting limits, access for a term and "
+                    "paid entry without a limit.\n\n"
+                    "Tap \"Select tariff\" and pay: it turns on by itself.",
                 'ru':
                     f"{emoji_codes.get('credit_card', '')} Подписка\n\n"
-                    "Подписка позволяет модерировать больше чатов и получить доступ к новым функциям бота."
-                    " Ознакомьтесь с тарифами по кнопке \"Выбрать тариф\","
-                    " а затем пополните баланс на нужную сумму с помощью кнопки \"Пополнить\"\n\n"
-                    "Одну группу бот модерирует бесплатно и навсегда"
+                    "Одна группа бесплатно и навсегда. Тариф нужен, чтобы подключить больше групп, включить лимит "
+                    "постов, доступ на срок и платный вход без ограничений.\n\n"
+                    "Нажмите \"Выбрать тариф\" и оплатите: он включится сам."
             },
             'balance_warning': {
                 'en':
@@ -631,13 +620,13 @@ routed_messages = {
                     " Insufficient funds to renew!\n\n"
                     "The subscription has ended, you are on the free tariff: the bot keeps working in one chat"
                     " (the first one you added), the others are switched off."
-                    " To bring all chats back, top up your account and select a plan",
+                    " To bring all chats back, pay for a tariff with the button below",
                 'ru':
                     emoji_codes.get('warning_sign', '') +
                     " Недостаточно средств для продления!\n\n"
                     "Подписка закончилась, вы на бесплатном тарифе: бот продолжает работать в одной группе"
                     " (первой добавленной), остальные выключены."
-                    " Чтобы вернуть все группы, пополните счёт и выберите тариф"
+                    " Чтобы вернуть все группы, оплатите тариф по кнопке ниже"
             }
         },
         'fund': {
@@ -645,13 +634,11 @@ routed_messages = {
                 'en':
                     "Select the balance currency. Then enter the amount or click on one of the buttons with the cost of the"
                     " bot's tariffs. After that, follow the payment instructions."
-                    " If everything goes well, the bot will send you a notification\n\n"
-                    "The current mail <b>{email}</b> is important, it will receive a payment receipt",
+                    " If everything goes well, the bot will send you a notification",
                 'ru':
                     "Выберите валюту баланса. Затем введите сумму или нажмите на одну из кнопок со стоимостями тарифов бота."
                     " После этого следуйте инструкциям оплаты."
-                    " Если всё пройдёт успешно, бот пришлёт вам уведомление\n\n"
-                    "Ваша текущая почта <b>{email}</b>, на неё придёт чек об оплате"
+                    " Если всё пройдёт успешно, бот пришлёт вам уведомление"
             },
             'currency_page': {
                 'en': "Top up {currency} balance",
@@ -679,11 +666,15 @@ routed_messages = {
                     'ru': "Платёж не может быть обработан. Попробуйте ещё раз или свяжитесь с администратором бота."
                 },
                 'refunded': {
-                    'en': "Telegram returned your payment of {amount} Stars, so they are taken off the bot balance. "
+                    'en': "Telegram returned your payment of {amount} Stars, so what it bought is taken back. "
                           "Balance now: {balance} Stars.",
-                    'ru': "Telegram вернул ваш платёж на {amount} Stars, поэтому они списаны с баланса бота. "
+                    'ru': "Telegram вернул ваш платёж на {amount} Stars, поэтому оплаченное ими отменено. "
                           "Баланс теперь: {balance} Stars."
                 }
+            },
+            'tariff_on': {
+                'en': "✅ Paid, the tariff is on!",
+                'ru': "✅ Оплачено, тариф включён!"
             },
             'success_payment': {
                 'en': "Successful payment!",
@@ -737,6 +728,14 @@ routed_messages = {
                     "Ваше сообщение удалено: писать в этой группе могут только участники из белого списка."
                     " Если вам нужен доступ, обратитесь к администратору группы."
             },
+            'ads': {
+                'en':
+                    "Your message was removed: links and reposts here need access. Everything else you can write"
+                    " freely. If you need access, ask the group admin.",
+                'ru':
+                    "Ваше сообщение удалено: ссылки и репосты здесь только по доступу. Всё остальное можно писать"
+                    " свободно. Если вам нужен доступ, обратитесь к администратору группы."
+            },
             # A group with topics where some are free: said after the notice, in the topic the message was in
             'free_topics': {
                 'en': "Some topics of this group are open to everyone: you can write there.",
@@ -751,17 +750,33 @@ routed_messages = {
     'tariffs': {
         'index': {
             'en':
-                f"{emoji_codes.get('bar_chart', '')} Tariffs\n\n"
-                "Attention! When changing the tariff, the difference for the remaining days is calculated:\n"
-                "● with a positive value when choosing a cheaper tariff;\n"
-                "● with a negative when choosing a more expensive one.\n\n"
-                f"{emoji_codes.get('warning_sign', '')} However, the amount for the current day will be charged again!",
+                f"{emoji_codes.get('bar_chart', '')} <b>Tariffs</b>, the price for {constants.tariff_duration_days} days\n\n"
+                "Pick one and pay, it turns on by itself. The days you have left are not lost: they are added, "
+                "recounted if the tariff is another.",
             'ru':
-                f"{emoji_codes.get('bar_chart', '')} Тарифы\n\n"
-                "Внимание! При смене тарифа начисляется разница за оставшиеся дни:\n"
-                "● с положительным значением при выборе более дешёвого тарифа;\n"
-                "● с отрицательным при выборе более дорогого.\n\n"
-                f"{emoji_codes.get('warning_sign', '')} Однако сумма за текущий день будет списана ещё раз!"
+                f"{emoji_codes.get('bar_chart', '')} <b>Тарифы</b>, цена за {constants.tariff_duration_days} дней\n\n"
+                "Выберите тариф и оплатите, он включится сам. Оставшиеся дни не пропадут: они прибавятся, а при "
+                "смене тарифа пересчитаются."
+        },
+        'line': {'en': "{name}: {groups}, {price}", 'ru': "{name}: {groups}, {price}"},
+        # The payment page, HTML
+        'pay': {
+            'page': {
+                'en': f"{{name}}: {{groups}}, {constants.tariff_duration_days} days\n\nPick a way to pay. The tariff "
+                      "turns on by itself right after the payment.\n\nThe monthly payment is cancelled any time: "
+                      "Telegram → Settings → My Stars.",
+                'ru': f"{{name}}: {{groups}}, {constants.tariff_duration_days} дней\n\nВыберите способ оплаты. Тариф "
+                      "включится сам сразу после неё.\n\nЕжемесячную оплату можно отменить в любой момент: "
+                      "Telegram → Настройки → Мои звёзды."
+            },
+            'stars_monthly': {'en': "⭐ {amount} Stars every month", 'ru': "⭐ {amount} Stars каждый месяц"},
+            'stars_once': {'en': "⭐ {amount} Stars once", 'ru': "⭐ {amount} Stars один раз"},
+            'card': {'en': "💳 {price} by a Russian card", 'ru': "💳 {price} картой"},
+            'back': {'en': "⬅️ Tariffs", 'ru': "⬅️ Тарифы"},
+            'description': {
+                'en': f"{{groups}} for {constants.tariff_duration_days} days: posting limits, access for a term, paid entry",
+                'ru': f"{{groups}} на {constants.tariff_duration_days} дней: лимит постов, доступ на срок, платный вход"
+            },
         },
         'current': {
             'en': "<b>Your current conditions</b>",

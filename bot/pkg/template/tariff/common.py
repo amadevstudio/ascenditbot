@@ -57,6 +57,13 @@ def build_subscription_info(user_tariff_info: UserTariffInfoInterface | None, la
     return info_message
 
 
+def price_text(price: int, currency_code: str, minor_units: int) -> str:
+    """"350 ⭐", "300 ₽", "$4.5"."""
+    amount = Tariff.format_amount(price, minor_units)
+    return {'xtr': f"{amount} ⭐", 'rub': f"{amount} ₽", 'usd': f"${amount}"}.get(
+        currency_code, f"{amount} {currency_code}")
+
+
 def build_days_left_message(end_date: datetime.datetime, language_code: str) -> str | None:
     if end_date is not None:
         days_left = (
@@ -74,7 +81,7 @@ def build_days_left_message(end_date: datetime.datetime, language_code: str) -> 
 
 
 def build_cant_renew_message(user_tariff_info: UserTariffInfoInterface, language_code: str) -> str | None:
-    if user_tariff_info['tariff_id'] is None:
+    if user_tariff_info['tariff_id'] is None or user_tariff_info.get('auto_renewed'):
         return None
 
     if user_tariff_info['balance'] < user_tariff_info['price']:

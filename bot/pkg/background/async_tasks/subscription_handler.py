@@ -5,6 +5,7 @@ from framework.controller.message_tools import message_sender
 from lib.language import localization
 from pkg.service.channel_bonus import ChannelBonus
 from pkg.service.member_alerts import MemberAlerts
+from pkg.service import onboarding
 from pkg.service.tariff import Tariff
 from pkg.repository import attribution_repository
 from pkg.service.user_storage import UserStorage
@@ -43,6 +44,9 @@ async def subscription_handler_round():
         # Took the bonus for subscribing: still subscribed? (each taker once a day)
         await ChannelBonus.recheck_round(notify_bonus_lost)
 
+        # A day after /start, one reminder to whoever has no group yet
+        await onboarding.reminder_round()
+
         # Keep attribution detail for 12 months; first_source on users is retained as the immutable cohort label.
         await attribution_repository.delete_expired_events()
     except Exception as e:
@@ -72,13 +76,19 @@ async def subscription_handler_action():
                 message_structures = [{
                     'type': 'text',
                     'text': message_text,
-                    'parse_mode': 'HTML'
+                    'parse_mode': 'HTML',
+                    'reply_markup': _tariffs_button(user['language_code'])
                 }]
                 await message_sender(int(user['service_id']), resending=True, message_structures=message_structures)
                 UserStorage.set_resend(int(user['service_id']))
 
         except Exception as e:
             logger.error(e, "Subscription Handler")
+
+
+def _tariffs_button(language_code: str | None) -> list:
+    return [[{'text': localization.get_message(['subscription', 'buttons', 'choose_tariff'], language_code),
+              'callback_data': {'tp': 'tariffs'}}]]
 
 
 async def subscription_handler_notifier():
@@ -92,7 +102,8 @@ async def subscription_handler_notifier():
                 'type': 'text',
                 'text': await auto_update.remaining_days_left_message(
                     user['id'], user['language_code'], notify_about_days),
-                'parse_mode': 'HTML'
+                'parse_mode': 'HTML',
+                'reply_markup': _tariffs_button(user['language_code'])
             }])
             UserStorage.set_resend(int(user['service_id']))
         except Exception as e:
