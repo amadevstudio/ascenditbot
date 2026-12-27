@@ -43,9 +43,21 @@ def who(service_id: int | str, username: str | None) -> str:
     return f"@{username}" if username else f"id {service_id}"
 
 
-async def step(service_id: int | str, username: str | None, name: str, detail: str = '', anyone: bool = False) -> None:
+async def _group_link(chat_service_id: int | str) -> str:
+    """The link to a public group. A private one is said to be so: the bot makes no invite links into others' groups."""
+    try:
+        username = (await bot.get_chat(chat_service_id)).username
+    except telegram_exceptions.TelegramAPIError as e:
+        logger.warning('Onboarding: cannot get the group', chat_service_id, e)
+        return ''
+    return f", https://t.me/{username}" if username else ", закрытая, ссылки нет"
+
+
+async def step(service_id: int | str, username: str | None, name: str, detail: str = '', anyone: bool = False,
+               group: int | str | None = None) -> None:
     """Tells the admin group that a new person made this step (once per step), or, with `anyone`, whoever made it:
-    the steps to money are rare enough to hear of each. Never fails the caller."""
+    the steps to money are rare enough to hear of each. `group`: its Telegram id, to add the link. Never fails
+    the caller."""
     try:
         user = await databaseExecutor.run(db.fetchone, f"""
             SELECT id FROM users
@@ -56,7 +68,8 @@ async def step(service_id: int | str, username: str | None, name: str, detail: s
         if not Storage().connection.set(f"onboarding:{service_id}:{name}", 1, nx=True, ex=_STEP_TOLD_FOR_SECONDS):
             return
         await MessageSender.notify_admins(
-            f"👤 {who(service_id, username)}: {STEPS[name]}" + (f", {detail}" if detail else ''))
+            f"👤 {who(service_id, username)}: {STEPS[name]}" + (f", {detail}" if detail else '')
+            + (await _group_link(group) if group is not None else ''))
     except Exception as e:
         logger.error(e, 'Onboarding: cannot tell the step', service_id, name)
 

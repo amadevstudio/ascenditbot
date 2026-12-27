@@ -165,7 +165,8 @@ async def sold(chat: dict) -> None:
     count = await access_repository.sales_count(chat['id'])
     managers = await chat_repository.managers(chat['id'])
     if count == 1 and managers:
-        await onboarding.step(managers[0]['service_id'], None, 'first_sale', chat.get('name') or '', anyone=True)
+        await onboarding.step(managers[0]['service_id'], None, 'first_sale', chat.get('name') or '', anyone=True,
+                              group=chat['service_id'])
     left = await access.sales_left(chat['id'], await chat_repository.owner_tariff_id(chat['id']))
     if left is None:
         return

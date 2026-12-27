@@ -172,7 +172,7 @@ async def _render(params: ControllerParams, chat: dict, notice: str | None = Non
 
     if mode == 'paid' and access.effective_mode(chat, left) == 'paid':
         await onboarding.step(params['message'].chat.id, params['message'].chat.username, 'paid_entry',
-                              await Chat.name_of(chat), anyone=True)
+                              await Chat.name_of(chat), anyone=True, group=chat['service_id'])
     await message_sender(params['message'].chat.id, message_structures=[{
         'type': 'text', 'text': "\n\n".join(lines), 'reply_markup': rows, 'parse_mode': 'HTML',
         'disable_web_page_preview': True}])

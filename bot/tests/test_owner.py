@@ -117,6 +117,7 @@ async def test_group_added_from_start_starts_the_trial(bench: Bench):
     owner = await bench.owner(OWNER_EN)
     group = -100777
     bench.group_in_telegram(group, owner)
+    bench.telegram.chats[group]['username'] = 'city_ads'
     await bench.feed({'my_chat_member': {
         'chat': {'id': group, 'type': 'supergroup', 'title': 'Ads'}, 'from': OWNER_EN,
         'date': int(datetime.datetime.now().timestamp()),
@@ -128,7 +129,7 @@ async def test_group_added_from_start_starts_the_trial(bench: Bench):
     assert texts[0] == connected + "\n\n" + trial, texts
     [row] = await bench.sql('SELECT tariff_id, trial_was_activated FROM user_tariff_connections')
     assert row['tariff_id'] != 0 and row['trial_was_activated']
-    assert "👤 @john: подключил группу, Ads" in _admin_texts(bench), _admin_texts(bench)
+    assert "👤 @john: подключил группу, Ads, https://t.me/city_ads" in _admin_texts(bench), _admin_texts(bench)
 
     # The menu later does not announce the trial again
     bench.telegram.calls.clear()
