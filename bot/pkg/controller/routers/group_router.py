@@ -213,7 +213,8 @@ def group_router() -> Router:
             if not group_connect.first_to_announce(connected['moderated_chat_id'], user.id):
                 return
             await _dm(user, await group_connect.connected_text(user.id, event.chat.title or '', language_code))
-            await onboarding.step(user.id, user.username, 'connected', event.chat.title or '')
+            await onboarding.step(user.id, user.username, 'connected', event.chat.title or '',
+                                  group=event.chat.id)
             await _open_page(user, connected['moderated_chat_id'])
         elif new.status in ('member', 'administrator'):
             # Added without the right to delete: one tap opens Telegram's screen with the rights ticked

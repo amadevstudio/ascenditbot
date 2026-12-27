@@ -98,7 +98,8 @@ async def add_chat(params: ControllerParams):
     await message_sender(message.chat.id, message_structures=[{
         'type': 'text', 'parse_mode': 'HTML',
         'text': await group_connect.connected_text(message.from_user.id, chat_name, params['language_code'])}])
-    await onboarding.step(message.from_user.id, message.from_user.username, 'connected', chat_name)
+    await onboarding.step(message.from_user.id, message.from_user.username, 'connected', chat_name,
+                          group=chat_service_id)
     await open_chat_page(message, connected['moderated_chat_id'], params['language_code'])
 
 
