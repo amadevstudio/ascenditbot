@@ -110,6 +110,6 @@ async def test_group_page_says_the_size_is_the_reason(bench: Bench):
     bench.telegram.calls.clear()
     await bench.tap(OWNER, json.dumps({'tp': 'switch_admins'}))
     await bench.tap(OWNER, json.dumps({'tp': 'switch_admins'}))
-    assert 'бесплатно бот работает здесь до' in bench.telegram.texts_to(OWNER['id'])[-1]
+    assert 'бесплатно бот работает здесь до' in bench.telegram.calls_of('sendMessage', 'editMessageText')[-1].text
     await _round(bench, 1500, days_later=7)
     assert 'участников больше 1000, нужен тариф' in await page()
