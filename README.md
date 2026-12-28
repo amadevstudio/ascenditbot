@@ -10,7 +10,7 @@ A Telegram bot that decides who may write in a group: a whitelist, access by req
 - **Posting limits**, for example one ad a day. An album counts as one post.
 - **Topics.** In a forum group you choose which topics are protected and which are free.
 
-One group is free. The bot speaks English and Russian.
+One group of up to 1000 members is free. The bot speaks English and Russian.
 
 The rest of this page is for developers.
 

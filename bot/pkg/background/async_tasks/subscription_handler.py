@@ -5,7 +5,7 @@ from framework.controller.message_tools import message_sender
 from lib.language import localization
 from pkg.service.channel_bonus import ChannelBonus
 from pkg.service.member_alerts import MemberAlerts
-from pkg.service import onboarding
+from pkg.service import group_size, onboarding
 from pkg.service.tariff import Tariff
 from pkg.repository import attribution_repository
 from pkg.service.user_storage import UserStorage
@@ -46,6 +46,9 @@ async def subscription_handler_round():
 
         # A day after /start, one reminder to whoever has no group yet
         await onboarding.reminder_round()
+
+        # Free groups that outgrew the free tariff (each once a day)
+        await group_size.round_()
 
         # Keep attribution detail for 12 months; first_source on users is retained as the immutable cohort label.
         await attribution_repository.delete_expired_events()

@@ -128,13 +128,16 @@ class FakeTelegram(BaseSession):
             return [m for (chat_id, _), m in self.members.items()
                     if chat_id == int(method.chat_id) and m['status'] in ('administrator', 'creator')]
 
+        if name == 'getChatMemberCount':
+            return self.chats[int(method.chat_id)].get('members', 5)
+
         if name == 'getChat':
             chat_id = int(method.chat_id)
             if chat_id not in self.chats:
                 return TelegramBadRequest(method, 'Bad Request: chat not found')
             return {'accent_color_id': 0, 'max_reaction_count': 11, 'accepted_gift_types': {
                 'unlimited_gifts': False, 'limited_gifts': False, 'unique_gifts': False,
-                'premium_subscription': False, 'gifts_from_channels': False}, **self.chats[chat_id]}
+                'premium_subscription': False, 'gifts_from_channels': False}, **{key: value for key, value in self.chats[chat_id].items() if key != 'members'}}
 
         if name in ('getMyShortDescription', 'getMyDescription'):
             return {'short_description' if 'Short' in name else 'description': ''}
