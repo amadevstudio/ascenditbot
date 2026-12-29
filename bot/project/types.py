@@ -47,6 +47,8 @@ class ModeratedChatInterface(TypedDict, total=False):
     topics_scanned_to: int
     topics_scan_upper: int | None
     topics_scanned_at: datetime.datetime | None
+    members_checked_at: datetime.datetime | None
+    over_free_until: datetime.datetime | None
 
 
 class UserModeratedChatConnectionInterface(TypedDict, total=False):

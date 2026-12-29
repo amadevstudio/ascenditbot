@@ -464,6 +464,16 @@ async def update_user_moderated_chats(user_id: int, offset: int | None):
                 )
             """, (user_id, offset,), connection=connection)
 
+            # Too big for the free tariff, the days given are over (pkg/service/group_size.py)
+            await databaseExecutor.run(db.execute_single_model, """
+                UPDATE moderated_chats AS mc
+                SET disabled = TRUE
+                FROM user_moderated_chat_connections AS umcc
+                INNER JOIN user_tariff_connections AS utc ON (utc.user_id = umcc.user_id)
+                WHERE umcc.moderated_chat_id = mc.id AND umcc.user_id = %s AND umcc.owner IS TRUE
+                    AND utc.tariff_id = 0 AND mc.over_free_until <= LOCALTIMESTAMP
+            """, (user_id,), connection=connection)
+
 
 async def users_with_remaining_days(days_left: int) -> Generator[UserInterface, None, None]:
     async for users_set in databaseExecutor.run_generator(db.fetchmany, """

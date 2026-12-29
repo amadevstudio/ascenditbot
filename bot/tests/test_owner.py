@@ -42,7 +42,7 @@ async def test_menu_starts_trial_once(bench: Bench):
     """the first menu says the 15-day trial started and what stays after it; the next one does not. Someone
     with no group is told where to start, and a balance short of the renewal is not raised two weeks early"""
     trial = localization.get_message(['subscription', 'free_trial'], 'en', days=15, groups=3)
-    assert trial.startswith('🎁 <b>15 days of everything, free</b>') and 'one group stays free' in trial, trial
+    assert trial.startswith('🎁 <b>15 days of everything, free</b>') and 'one group of up to 1000 members stays free' in trial, trial
     await bench.private_message(OWNER_EN, '/start')
     bench.telegram.calls.clear()
 

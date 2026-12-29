@@ -17,9 +17,10 @@ from pkg.service.user_storage import UserStorage
 from pkg.service.channel_bonus import ChannelBonus
 from pkg.service.chat import Chat
 from pkg.service.user import User
-from pkg.service import ads, group_connect, onboarding, post_limit, topics
+from pkg.service import ads, group_connect, group_size, onboarding, post_limit, topics
 from pkg.service.access import outsiders_mode
 from pkg.service.tariff import Tariff
+from project import constants
 from project.i18n_owner_tools import ADD_TO_GROUP_URL
 from project.types import ModeratedChatInterface
 
@@ -278,7 +279,13 @@ async def show(params: ControllerParams):
             await User.get_id_by_service_id(message.chat.id)):
         message_text += "\n\n" + localization.get_message(['bonus', 'group_withheld'], language_code)
     elif chat_data['disabled']:
-        message_text += "\n\n" + localization.get_message(['chat', 'show', 'disabled'], language_code)
+        message_text += "\n\n" + localization.get_message(
+            ['chat', 'show', 'disabled_size' if group_size.is_off(chat_data) else 'disabled'], language_code,
+            limit=constants.free_members)
+    elif group_size.free_until(chat_data) is not None and not paid:
+        message_text += "\n\n" + localization.get_message(
+            ['chat', 'show', 'over_free'], language_code, limit=constants.free_members,
+            date=group_size.free_until(chat_data).strftime('%d.%m.%Y'))
     elif whitelist_count == 0 and ads.writers(chat_data) == 'whitelist':
         message_text += "\n\n" + localization.get_message(['chat', 'show', 'empty_whitelist_hint' if chat_data.get(
             'allow_administrators', True) else 'empty_whitelist_hint_strict'], language_code)

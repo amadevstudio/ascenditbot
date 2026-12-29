@@ -532,13 +532,13 @@ routed_messages = {
             'text': {
                 'en':
                     f"{emoji_codes.get('credit_card', '')} Subscription\n\n"
-                    "One group is free, forever. A tariff is for more groups, posting limits, access for a term and "
-                    "paid entry without a limit.\n\n"
+                    f"One group of up to {constants.free_members} members is free. A tariff is for a bigger group, more "
+                    "groups, posting limits, access for a term and paid entry without a limit.\n\n"
                     "Tap \"Select tariff\" and pay: it turns on by itself.",
                 'ru':
                     f"{emoji_codes.get('credit_card', '')} Подписка\n\n"
-                    "Одна группа бесплатно и навсегда. Тариф нужен, чтобы подключить больше групп, включить лимит "
-                    "постов, доступ на срок и платный вход без ограничений.\n\n"
+                    f"Одна группа до {constants.free_members} участников бесплатно. Тариф нужен для группы крупнее, "
+                    "нескольких групп, лимита постов, доступа на срок и платного входа без ограничений.\n\n"
                     "Нажмите \"Выбрать тариф\" и оплатите: он включится сам."
             },
             'balance_warning': {
@@ -578,10 +578,11 @@ routed_messages = {
         },
         'free_trial': {
             'en': "🎁 <b>{days} days of everything, free</b>: paid entry, posting limits, access for a term, up "
-                  "to {groups} groups. After that one group stays free for good, the rest needs a tariff: "
-                  "/subscription",
+                  f"to {{groups}} groups. After that one group of up to {constants.free_members} members stays free, "
+                  "the rest needs a tariff: /subscription",
             'ru': "🎁 <b>{days} дней всё бесплатно</b>: платный вход, лимит постов, доступ на срок, до {groups} "
-                  "групп. Потом одна группа остаётся бесплатной навсегда, остальное по тарифу: /subscription"
+                  f"групп. Потом одна группа до {constants.free_members} участников остаётся бесплатной, остальное по "
+                  "тарифу: /subscription"
         },
         'updated': {
             'en': "Subscription updated!",
@@ -606,12 +607,14 @@ routed_messages = {
                 'en':
                     emoji_codes.get('warning_sign', '') + " Not enough on the balance to renew the tariff."
                                                           " When it ends, the bot keeps working for free in your"
-                                                          " first group; the other groups, paid entry, posting limits"
+                                                          f" first group of up to {constants.free_members} members;"
+                                                          " the other groups, paid entry, posting limits"
                                                           " and access for a term stop. To keep them: /subscription",
                 'ru':
                     emoji_codes.get('warning_sign', '') + " На балансе не хватает на продление тарифа."
                                                           " Когда он закончится, бот продолжит бесплатно работать"
-                                                          " в первой группе, а остальные группы, платный вход, лимит"
+                                                          f" в первой группе, если в ней до {constants.free_members}"
+                                                          " участников, а остальные группы, платный вход, лимит"
                                                           " постов и доступ на срок выключатся. Чтобы оставить: /subscription"
             },
             'disabled': {
@@ -619,13 +622,13 @@ routed_messages = {
                     emoji_codes.get('warning_sign', '') +
                     " Insufficient funds to renew!\n\n"
                     "The subscription has ended, you are on the free tariff: the bot keeps working in one chat"
-                    " (the first one you added), the others are switched off."
+                    f" (the first one you added, up to {constants.free_members} members), the others are switched off."
                     " To bring all chats back, pay for a tariff with the button below",
                 'ru':
                     emoji_codes.get('warning_sign', '') +
                     " Недостаточно средств для продления!\n\n"
                     "Подписка закончилась, вы на бесплатном тарифе: бот продолжает работать в одной группе"
-                    " (первой добавленной), остальные выключены."
+                    f" (первой добавленной, до {constants.free_members} участников), остальные выключены."
                     " Чтобы вернуть все группы, оплатите тариф по кнопке ниже"
             }
         },
@@ -742,8 +745,10 @@ routed_messages = {
                 'ru': "Часть разделов этой группы открыта для всех: там писать можно."
             },
             'promo': {
-                'en': f"Want the same for your group? Free for one group: @{constants.bot_nickname}",
-                'ru': f"Хотите так же в своей группе? Одна группа бесплатно: @{constants.bot_nickname}"
+                'en': f"Want the same for your group? One group of up to {constants.free_members} members is free: "
+                      f"@{constants.bot_nickname}",
+                'ru': f"Хотите так же в своей группе? Одна группа до {constants.free_members} участников бесплатно: "
+                      f"@{constants.bot_nickname}"
             }
         }
     },

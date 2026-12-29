@@ -95,9 +95,9 @@ owner_tools_messages = {
     'profile': {
         'about': {
             'en': "Everyone writes in your group, links only by access. Whitelist, posting limits, paid access. "
-                  "One group is free.",
-            'ru': "В группе пишут все, а ссылки только по доступу. Белый список, лимит постов, платный вход. Одна "
-                  "группа бесплатно."
+                  "Free up to 1000 members.",
+            'ru': "В группе пишут все, а ссылки только по доступу. Белый список, лимит постов, платный вход. До "
+                  "1000 человек бесплатно."
         },
         'description': {
             'en': "I keep order in groups of ads and announcements.\n\n"
@@ -105,13 +105,13 @@ owner_tools_messages = {
                   "● Access for 7 or 30 days that ends on its own\n"
                   "● A posting limit, 1 ad a day for example\n"
                   "● People ask you for access or pay you directly, no commission\n\n"
-                  "One group is free. Tap Start.",
+                  "One group of up to 1000 members is free. Tap Start.",
             'ru': "Слежу за порядком в группах объявлений.\n\n"
                   "● Пишут все, а ссылки и репосты только по доступу. Или пишет только белый список\n"
                   "● Доступ на 7 или 30 дней, который сам заканчивается\n"
                   "● Лимит постов, например 1 объявление в день\n"
                   "● Доступ просят у вас или оплачивают вам напрямую, без комиссии\n\n"
-                  "Одна группа бесплатно. Нажмите Start."
+                  "Одна группа до 1000 участников бесплатно. Нажмите Start."
         },
     },
     'welcome': {
@@ -125,7 +125,7 @@ owner_tools_messages = {
                 "● a posting limit: 1 ad a day, 3 an hour, 10 in 2 days\n"
                 "● a message when a stranger writes, with \"Allow\" in one tap\n"
                 "● outsiders ask you for access or pay for it, you confirm in one tap\n\n"
-                "One group is free.",
+                "One group of up to 1000 members is free.",
             'ru':
                 "Привет! Я слежу за порядком в группе: писать в ней могут только те, кого вы разрешили, "
                 "остальные сообщения сразу удаляются.\n\n"
@@ -135,7 +135,7 @@ owner_tools_messages = {
                 "● лимит постов: 1 объявление в день, 3 в час, 10 за 2 дня\n"
                 "● сообщение, когда пишет посторонний, и \"Разрешить\" в одно нажатие\n"
                 "● посторонние просят доступ или платят вам, вы подтверждаете в одно нажатие\n\n"
-                "Одна группа бесплатно."
+                "Одна группа до 1000 участников бесплатно."
         },
         # HTML, under the introduction on the first screen
         'add_hint': {
@@ -152,6 +152,30 @@ owner_tools_messages = {
             'ru': "Группа пока не подключена. Попробовать бота можно на любой своей группе, даже тестовой: "
                   "нажмите <b>➕ Добавить в группу</b> ниже и выберите её, бот подключится сам. Это минута.\n\n"
                   "Если что-то не получилось или непонятно, напишите нам, поможем."
+        },
+    },
+    # To the owner of a group too big for the free tariff (pkg/service/group_size.py), HTML
+    'group_size': {
+        'over': {
+            'en': "🎉 <b>{chat_name}</b> has grown to {members} members.\n\n"
+                  "The bot is free for a group of up to {limit}. In yours it keeps working for free until {date}. "
+                  "To keep it on after that, pick a tariff. The whitelist and the settings stay either way.",
+            'ru': "🎉 В группе <b>{chat_name}</b> уже {members} участников.\n\n"
+                  "Бесплатно бот работает в группе до {limit} участников. В вашей он проработает бесплатно до {date}. "
+                  "Чтобы он работал и дальше, выберите тариф. Белый список и настройки сохранятся в любом случае."
+        },
+        'off': {
+            'en': "⚠️ The bot no longer checks messages in <b>{chat_name}</b>: it has {members} members, and free is "
+                  "up to {limit}.\n\nPick a tariff and it is back at once, with the same whitelist and settings.",
+            'ru': "⚠️ Бот больше не проверяет сообщения в группе <b>{chat_name}</b>: в ней {members} участников, а "
+                  "бесплатно можно до {limit}.\n\nВыберите тариф, и он сразу включится с тем же белым списком и "
+                  "настройками."
+        },
+        'back': {
+            'en': "✅ <b>{chat_name}</b> is back to {limit} members or fewer: the bot checks messages there again, "
+                  "for free.",
+            'ru': "✅ В группе <b>{chat_name}</b> снова не больше {limit} участников: бот опять проверяет в ней "
+                  "сообщения, бесплатно."
         },
     },
     'help': {
@@ -171,8 +195,9 @@ owner_tools_messages = {
                 "/allow in reply to a message, or /allow @nick 7d – let a member write (for 7 days)\n"
                 "/deny @nick – take them off the list\n"
                 "/settings – open the group's page here\n\n"
-                "<b>Free</b>: one group with a whitelist and alerts. <b>Paid</b> (/subscription): more groups, "
-                "access for a term, paid entry after 3 sales and posting limits.\n\n"
+                "<b>Free</b>: one group of up to 1000 members with a whitelist and alerts. <b>Paid</b> "
+                "(/subscription): a bigger group, more groups, access for a term, paid entry after 3 sales "
+                "and posting limits.\n\n"
                 "Questions and ideas: the button below, we answer in person.",
             'ru':
                 f"@{_bot} разрешает писать в группе только тем, кого вы допустили.\n\n"
@@ -188,8 +213,9 @@ owner_tools_messages = {
                 "/allow в ответ на сообщение или /allow @nick 7d – разрешить писать (на 7 дней)\n"
                 "/deny @nick – убрать из списка\n"
                 "/settings – открыть страницу группы здесь\n\n"
-                "<b>Бесплатно</b>: одна группа с белым списком и оповещениями. <b>Платно</b> (/subscription): "
-                "больше групп, доступ на срок, платный вход после 3 продаж и лимиты постов.\n\n"
+                "<b>Бесплатно</b>: одна группа до 1000 участников с белым списком и оповещениями. <b>Платно</b> "
+                "(/subscription): группа крупнее, больше групп, доступ на срок, платный вход после 3 продаж и "
+                "лимиты постов.\n\n"
                 "Вопросы и идеи: кнопка ниже, отвечаем лично."
         },
         'contact_button': {'en': "💬 Write to us", 'ru': "💬 Написать нам"},
@@ -332,6 +358,17 @@ owner_tools_messages = {
             'disabled': {
                 'en': "⚠️ Messages are not checked: your tariff covers fewer groups. More: /subscription",
                 'ru': "⚠️ Сообщения не проверяются: тариф покрывает меньше групп. Подробнее: /subscription"
+            },
+            'disabled_size': {
+                'en': "⚠️ Messages are not checked: more than {limit} members, a tariff is needed. More: "
+                      "/subscription",
+                'ru': "⚠️ Сообщения не проверяются: участников больше {limit}, нужен тариф. Подробнее: /subscription"
+            },
+            'over_free': {
+                'en': "⚠️ More than {limit} members: the bot works here for free until {date}, then a tariff is "
+                      "needed. More: /subscription",
+                'ru': "⚠️ Участников больше {limit}: бесплатно бот работает здесь до {date}, потом нужен тариф. "
+                      "Подробнее: /subscription"
             },
             'empty_whitelist_hint': {
                 'en':
