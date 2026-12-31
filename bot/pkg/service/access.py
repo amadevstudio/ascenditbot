@@ -5,7 +5,7 @@ The owner picks a mode on the group's page: off, by request (free: the member as
 notice about a deleted message, or from a message the owner posted in the group, and asks or pays there.
 
 Prices are written the way people write them, one per line: "7 300", "30 days 1000 ₽", "month 10$",
-"forever 3000". Stored as [{"days": 30, "amount": "1000", "currency": "RUB"}], days 0 for good."""
+"forever 3000", "7 days 100 KES". Stored as [{"days": 30, "amount": "1000", "currency": "RUB"}], days 0 for good."""
 import datetime
 import json
 import re
@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 
 from lib.language import localization
 from pkg.repository import access_repository, allowed_user_repository
+from pkg.service.access_providers import cryptobot, yoomoney
 from pkg.service.allowed_user import AllowedUser
 from pkg.service.tariff import Tariff
 from project import constants
@@ -41,7 +42,21 @@ _CURRENCY_WORDS = {
     '$': 'USD', 'usd': 'USD', 'долл': 'USD', 'долларов': 'USD', 'доллара': 'USD', 'доллар': 'USD',
     '€': 'EUR', 'eur': 'EUR', 'евро': 'EUR',
     'usdt': 'USDT', 'ton': 'TON',
+    # What people write instead of the code, where it means one currency only ("rs", "som", "¥" do not)
+    'ksh': 'KES', 'kshs': 'KES', '₦': 'NGN', '₹': 'INR', '£': 'GBP', '₴': 'UAH', 'грн': 'UAH', '₸': 'KZT',
+    'тенге': 'KZT', 'тг': 'KZT', 'сом': 'KGS', 'сум': 'UZS', '₺': 'TRY', '₾': 'GEL', '֏': 'AMD', '₼': 'AZN',
+    '₪': 'ILS', '฿': 'THB', '₫': 'VND', '₱': 'PHP', '₩': 'KRW', 'zł': 'PLN',
 }
+# ISO 4217, the money countries use: a price paid by the owner's own requisites is in any of it. The bot neither
+# converts nor takes it, the code is shown after the number as it is
+_CURRENCY_WORDS.update({code.lower(): code for code in """
+    AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY
+    COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR
+    ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK
+    MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF
+    SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU
+    UZS VED VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG
+""".split()})
 _FOREVER_WORDS = {'навсегда', 'бессрочно', 'forever', 'lifetime', '∞'}
 _UNITS = {}
 for _words, _days in (
@@ -65,7 +80,8 @@ def default_currency(language_code: str | None) -> str:
 
 
 def _tokens(line: str) -> list[str]:
-    line = line.lower().replace(',', '.')
+    # "1,000" and "1,500,000" are thousands, "3,5" is three and a half
+    line = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', line.lower()).replace(',', '.')
     line = re.sub(r'[–—:=/|]', ' ', line)
     line = re.sub(r'(?<=\d)-|-(?=\d)', ' ', line)
     # "1000₽", "10$", "$10", "30д": numbers apart from words and symbols
@@ -83,7 +99,17 @@ def parse_plan(line: str, currency: str) -> dict | None:
     if tokens[0] in _CURRENCY_WORDS and len(tokens) > 2:
         tokens = tokens[2:] + tokens[:2]
     elif len(tokens) > 2 and tokens[1] in _CURRENCY_WORDS and re.fullmatch(r'\d+(\.\d+)?', tokens[0]):
-        tokens = tokens[2:] + tokens[:2]
+        if len(tokens) == 3 and re.fullmatch(r'\d+(\.\d+)?', tokens[2]):
+            # Two bare numbers with the currency between: it belongs to the one it is written next to. "30 $10" is
+            # thirty days, "10$ 30" is ten dollars; "30 USD 10" could be either, so the owner is asked
+            sides = re.fullmatch(r'\s*[\d.,]+(\s*)[^\d\s]+(\s*)[\d.,]+\s*', line)
+            if sides is None or bool(sides.group(1)) == bool(sides.group(2)):
+                return None
+            price_first = not sides.group(1)
+        else:
+            price_first = True
+        if price_first:
+            tokens = tokens[2:] + tokens[:2]
 
     # The term: a number of days, weeks, months, or "forever"; a unit alone means one ("месяц 500")
     if tokens[0] in _FOREVER_WORDS:
@@ -121,7 +147,7 @@ def parse_plan(line: str, currency: str) -> dict | None:
 
 def parse_plans(text: str, currency: str) -> tuple[list[dict], list[str]]:
     """Plans from the owner's message, and the lines that are not prices. One currency for all: the first one
-    named, else `currency`."""
+    named, else `currency`; a line naming another one is not relabelled, it is returned as bad."""
     plans, bad = [], []
     for line in (text or '').splitlines():
         if not line.strip():
@@ -131,10 +157,16 @@ def parse_plans(text: str, currency: str) -> tuple[list[dict], list[str]]:
             bad.append(line.strip())
         else:
             plans.append((plan, line))
-    named = next((plan['currency'] for plan, line in plans
-                  if any(word in _CURRENCY_WORDS for word in _tokens(line))), currency)
+
+    def names_currency(line: str) -> bool:
+        return any(word in _CURRENCY_WORDS for word in _tokens(line))
+
+    named = next((plan['currency'] for plan, line in plans if names_currency(line)), currency)
     result = {}
-    for plan, _ in plans:
+    for plan, line in plans:
+        if names_currency(line) and plan['currency'] != named:
+            bad.append(line.strip())
+            continue
         result[plan['days']] = {**plan, 'currency': named}
     ordered = sorted(result.values(), key=lambda plan: (plan['days'] == 0, plan['days']))
     return ordered[:MAX_PLANS], bad
@@ -218,9 +250,25 @@ def effective_mode(chat: dict, left: int | None) -> str:
     return mode
 
 
+# Providers that make the invoice themselves, so the price has to be in a currency of theirs. By the owner's own
+# link or requisites any will do, and Tribute sells its own products at their own prices
+_INVOICES = {cryptobot.NAME: cryptobot, yoomoney.NAME: yoomoney}
+
+
+def foreign_currency(chat: dict, plans: list[dict] | None = None) -> str | None:
+    """A currency of the prices (the group's, or `plans`) the group's provider cannot make an invoice in."""
+    provider = _INVOICES.get(chat.get('access_provider') or '')
+    if provider is None:
+        return None
+    return next((plan['currency'] for plan in (plans_of(chat) if plans is None else plans)
+                 if not provider.supports(plan['currency'])), None)
+
+
 def ready_to_pay(chat: dict) -> bool:
-    """The owner's link or requisites, or a provider connected (its secret readable)."""
+    """The owner's link or requisites, or a provider connected (its secret readable) that takes the prices."""
     provider = chat.get('access_provider') or 'link'
+    if foreign_currency(chat) is not None:
+        return False
     if provider == 'link':
         return bool(chat.get('access_payment'))
     from pkg.service.secret_box import unseal

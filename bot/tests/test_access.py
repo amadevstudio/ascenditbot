@@ -70,6 +70,28 @@ async def test_prices_are_read_the_way_people_write_them(bench: Bench):
     assert plan_text({'days': 0, 'amount': '1500', 'currency': 'RUB'}, 'ru') == 'навсегда – 1 500 ₽'
     assert [days_text(n, 'ru') for n in (1, 2, 5, 11, 21, 22, 30)] == [
         '1 день', '2 дня', '5 дней', '11 дней', '21 день', '22 дня', '30 дней']
+
+    # Any country's money, by its code or by what people there write; no guess where a word means several
+    for text, currency in (("7 100kes", 'KES'), ("7 days Ksh 100", 'KES'), ("week 100 KSh.", 'KES'),
+                           ("KES 100 7 days", 'KES'), ("7 100 inr", 'INR'), ("7 ₹100", 'INR'), ("7 100 сом", 'KGS'),
+                           ("7 100 тенге", 'KZT'), ("7 £100", 'GBP')):
+        plans, bad = parse_plans(text, 'USD')
+        assert not bad and [(p['days'], p['amount'], p['currency']) for p in plans] == [(7, '100', currency)], text
+    assert plan_text(plans[0] | {'currency': 'KES'}, 'en') == '7 days – 100 KES'
+    # The currency between two bare numbers is the price's it is written next to; "$" goes first in English
+    for text, expected in (("30 $10", (30, '10')), ("10$ 30", (30, '10')), ("10 $ 30 days", (30, '10')),
+                           ("30 days $10", (30, '10')), ("7 $3.5", (7, '3.5'))):
+        plans, bad = parse_plans(text, 'RUB')
+        assert not bad and [(p['days'], p['amount'], p['currency']) for p in plans] == [
+            (*expected, 'USD')], (text, plans)
+    for text, amount in (("30 1,000 KES", '1000'), ("30 days KSh 1,500,000", '1500000'), ("30 3,5$", '3.5')):
+        assert parse_plans(text, 'RUB')[0][0]['amount'] == amount, text
+    assert parse_plans("30 USD 10", 'RUB') == ([], ["30 USD 10"])
+    for text in ("7 100 abc", "7 100 rs", "7 100 som", "7 100 xxx"):
+        assert parse_plans(text, 'USD') == ([], [text]), text
+    plans, bad = parse_plans("7 1$\n30 200kes", 'USD')
+    assert bad == ['30 200kes'] and [p['currency'] for p in plans] == ['USD'], (plans, bad)
+
     assert parse_plans("30", 'RUB')[1] == ['30'] and parse_plans("0 100", 'RUB')[0][0]['days'] == 0
 
 
@@ -117,6 +139,25 @@ async def test_owner_walks_through_paid_entry(bench: Bench):
     [row] = await bench.sql('SELECT access_mode, access_terms, access_payment, access_plans FROM moderated_chats')
     assert row['access_mode'] == 'paid' and row['access_terms'] is None and row['access_payment'], row
     assert [plan['days'] for plan in json.loads(row['access_plans'])] == [7, 30]
+
+
+async def test_price_in_local_money_reaches_the_member_and_the_owner(bench: Bench):
+    """prices in shillings with the owner's own requisites: the member's page, "I paid", the owner's request"""
+    chat = await _scene(bench, access_mode='paid', access_payment='M-Pesa 0700 000 000')
+    await bench.private_message(OWNER, f'/start chat_{chat["id"]}')
+    await bench.tap(OWNER, '{"tp":"chat_access"}')
+    await bench.tap(OWNER, '{"tp":"acc_edit","f":"prices"}')
+    await bench.private_message(OWNER, '7 100kes\n30 200kes')
+    assert '7 дней – 100 KES · 30 дней – 200 KES' in _last_to(bench, OWNER).text, _last_to(bench, OWNER).text
+
+    await bench.private_message(BUYER, f'/start j_{chat["id"]}')
+    await bench.tap(BUYER, _press(_last_to(bench, BUYER), '100 KES'))
+    page = _last_to(bench, BUYER)
+    assert '100 KES' in page.text and 'M-Pesa 0700 000 000' in page.text, page.text
+    await bench.tap(BUYER, '{"tp":"js","c":%d,"d":7}' % chat['id'])
+    assert '100 KES' in _last_to(bench, OWNER).text, _last_to(bench, OWNER).text
+    [row] = await bench.sql('SELECT currency, amount, status FROM access_requests')
+    assert row['currency'] == 'KES' and row['amount'] == 100 and row['status'] == 'pending', row
 
 
 async def test_owner_posts_the_button_in_the_group(bench: Bench):

@@ -71,6 +71,10 @@ def _wizard_step(chat: dict, editing: str) -> int | None:
     return None
 
 
+def _foreign_notice(chat: dict, currency: str, language_code: str | None) -> str:
+    return _text(['errors', 'prices_currency', chat['access_provider']], language_code, currency=currency)
+
+
 async def _render(params: ControllerParams, chat: dict, notice: str | None = None):
     language_code = params['language_code']
     editing = _editing(params)
@@ -110,7 +114,10 @@ async def _render(params: ControllerParams, chat: dict, notice: str | None = Non
                 else _text(['prices_none'], language_code))
             provider = chat.get('access_provider') or 'link'
             payment = chat.get('access_payment')
-            if provider != 'link' and access.ready_to_pay(chat):
+            foreign = access.foreign_currency(chat)
+            if foreign is not None:
+                lines.append(_foreign_notice(chat, foreign, language_code))
+            elif provider != 'link' and access.ready_to_pay(chat):
                 lines.append(_text(['payment_provider', provider], language_code,
                                    label=html.escape(chat.get('access_provider_label') or ''),
                                    url=_hook_url(chat)))
@@ -225,6 +232,10 @@ async def _save(params: ControllerParams, chat: dict, editing: str, text: str):
             await error(_text(['errors', 'prices_bad'], language_code,
                               lines=html.escape('\n'.join(bad or [text]))))
             return
+        foreign = access.foreign_currency(chat, plans)
+        if foreign is not None:
+            await error(_foreign_notice(chat, foreign, language_code))
+            return
         chat = await Chat.update_settings(chat['id'], {'access_plans': json.dumps(plans)})
         # The walk through paid entry: the way to pay comes next if there is none
         _set_editing(params, 'payment' if not access.ready_to_pay(chat) else None)
@@ -252,10 +263,9 @@ async def _connect_cryptobot(params: ControllerParams, chat: dict, token: str):
         cryptobot.log_error('the token did not work', e)
         await _render(params, chat, notice=_text(['errors', 'cryptobot_token'], language_code))
         return
-    unsupported = [plan for plan in access.plans_of(chat) if not cryptobot.supports(plan['currency'])]
     chat = await Chat.update_settings(chat['id'], {
         'access_provider': cryptobot.NAME, 'access_secret': seal(token.strip()), 'access_provider_label': label})
-    _set_editing(params, 'prices' if unsupported else None)
+    _set_editing(params, 'prices' if access.foreign_currency(chat) else None)
     await _render(params, chat, notice=_text(['toasts', 'cryptobot_connected'], language_code,
                                              label=html.escape(label)))
 
@@ -299,7 +309,7 @@ async def _connect_yoomoney(params: ControllerParams, chat: dict, editing: str, 
     chat = await Chat.update_settings(chat['id'], {
         'access_provider': yoomoney.NAME, 'access_secret': seal(json.dumps({'wallet': wallet, 'secret': secret})),
         'access_hook_key': hook_key(yoomoney.NAME, wallet), 'access_provider_label': f'{wallet[:4]}…{wallet[-4:]}'})
-    rubles = all(yoomoney.supports(plan['currency']) for plan in access.plans_of(chat))
+    rubles = access.foreign_currency(chat) is None
     _set_editing(params, None if rubles else 'prices')
     await _render(params, chat, notice=_text(['toasts', 'yoomoney_connected' if rubles else 'yoomoney_rubles'],
                                              language_code))
