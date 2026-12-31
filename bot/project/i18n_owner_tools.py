@@ -1078,11 +1078,11 @@ owner_tools_messages = {
                     'en': "💰 Send the prices in one message, a line per term: the days, then the price.\n\n"
                           "For example:\n<pre>7 3$\n30 10$\nforever 30$</pre>That is 7 days for $3, 30 days "
                           "for $10 and access for good for $30.\n\nThe term in words works too: <code>week 3$</code>, "
-                          "<code>month 10$</code>. Currency: ₽, $, €, USDT or TON, {currency} if none is named.",
+                          "<code>month 10$</code>. Any currency: <code>7 100 KES</code>; {currency} if none is named.",
                     'ru': "💰 Пришлите цены одним сообщением, по строке на срок: сначала дни, потом цена.\n\n"
                           "Например:\n<pre>7 300 ₽\n30 1000 ₽\nforever 3000 ₽</pre>Это 7 дней за 300 ₽, 30 дней "
                           "за 1000 ₽ и доступ навсегда за 3000 ₽.\n\nСрок можно писать и словами: <code>week 300 ₽"
-                          "</code>, <code>month 1000 ₽</code>. Валюта: ₽, $, €, USDT или TON, без неё – {currency}."
+                          "</code>, <code>month 1000 ₽</code>. Валюта любая: <code>7 500 KZT</code>, без неё – {currency}."
                 },
                 'payment': {
                     'en': "💳 How will members pay? Pick one:\n\n🔗 <b>Your link or details</b>: just send them as "
@@ -1148,8 +1148,24 @@ owner_tools_messages = {
             },
             'errors': {
                 'prices_bad': {
-                    'en': "Could not read:\n{lines}\n\nWrite the term and the price, e.g. <code>30 10</code>.",
-                    'ru': "Не понял строки:\n{lines}\n\nПишите срок и цену, например <code>30 1000</code>."
+                    'en': "Could not read:\n{lines}\n\nWrite the term and the price, e.g. <code>30 10</code>. A currency "
+                          "is a sign ($) or a code of three letters: <code>30 200 KES</code>, one for all the prices.",
+                    'ru': "Не понял строки:\n{lines}\n\nПишите срок и цену, например <code>30 1000</code>. Валюта – "
+                          "знак (₽) или код из трёх букв: <code>30 5000 KZT</code>, одна для всех цен."
+                },
+                'prices_currency': {
+                    'cryptobot': {
+                        'en': "⚠️ CryptoBot is connected, and it cannot take {currency}. Set the prices in $, €, ₽, "
+                              "USDT or TON, or pick \"💳 Way to pay\" and send your own details.",
+                        'ru': "⚠️ Подключён CryptoBot, а он не принимает {currency}. Укажите цены в $, €, ₽, USDT или "
+                              "TON либо выберите \"💳 Способ оплаты\" и пришлите свои реквизиты."
+                    },
+                    'yoomoney': {
+                        'en': "⚠️ YooMoney is connected, and it takes rubles only, not {currency}. Set the prices in "
+                              "₽, or pick \"💳 Way to pay\" and send your own details.",
+                        'ru': "⚠️ Подключён ЮMoney, а он принимает только рубли, не {currency}. Укажите цены в ₽ либо "
+                              "выберите \"💳 Способ оплаты\" и пришлите свои реквизиты."
+                    },
                 },
                 'too_long': {'en': "Too long: {length} characters, up to {max} fit.",
                              'ru': "Слишком длинно: {length} знаков, можно до {max}."},

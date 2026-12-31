@@ -83,6 +83,30 @@ async def test_owner_connects_yoomoney(bench: Bench):
     assert 'ЮMoney достучался до бота' in _last_to(bench, OWNER).text
 
 
+async def test_yoomoney_takes_no_prices_in_other_money(bench: Bench):
+    """YooMoney connected, then prices in dollars: refused, the old ones stay; prices in dollars already there are
+    not sold as rubles"""
+    from pkg.service import access
+
+    _hooks_on()
+    chat = await _yoomoney_scene(bench)
+    await bench.private_message(OWNER, f'/start chat_{chat["id"]}')
+    await bench.tap(OWNER, '{"tp":"chat_access"}')
+    await bench.tap(OWNER, '{"tp":"acc_edit","f":"prices"}')
+    await bench.private_message(OWNER, '7 10$')
+    assert 'только рубли, не USD' in _last_to(bench, OWNER).text, _last_to(bench, OWNER).text
+    [row] = await bench.sql('SELECT * FROM moderated_chats')
+    assert json.loads(row['access_plans']) == json.loads(PLANS) and access.effective_mode(row, None) == 'paid'
+
+    await bench.tap(OWNER, '{"tp":"acc_cancel"}')
+    await bench.sql('UPDATE moderated_chats SET access_plans = $1',
+                    json.dumps([{'days': 7, 'amount': '10', 'currency': 'USD'}]))
+    [row] = await bench.sql('SELECT * FROM moderated_chats')
+    assert access.effective_mode(row, None) == 'request'
+    await bench.tap(OWNER, '{"tp":"chat_access"}')
+    assert 'только рубли, не USD' in _last_to(bench, OWNER).text, _last_to(bench, OWNER).text
+
+
 async def test_member_pays_by_yoomoney(bench: Bench):
     """a term → a YooMoney payment page; the signed transfer with its label opens access once; less money does
     not open it, the owner hears"""
