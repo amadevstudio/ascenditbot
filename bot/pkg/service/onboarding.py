@@ -62,8 +62,10 @@ async def step(service_id: int | str, username: str | None, name: str, detail: s
     try:
         user = await databaseExecutor.run(db.fetchone, f"""
             SELECT id FROM users
-            WHERE service_id = %s AND (%s::boolean OR created_at > LOCALTIMESTAMP - INTERVAL '{_NEW_FOR_DAYS} days')
-        """, (str(service_id), anyone))
+            WHERE service_id = %s
+              AND (NOT member_only OR %s::boolean)
+              AND (%s::boolean OR created_at > LOCALTIMESTAMP - INTERVAL '{_NEW_FOR_DAYS} days')
+        """, (str(service_id), anyone, anyone))
         if user is None:
             return
         if not Storage().connection.set(f"onboarding:{service_id}:{name}", 1, nx=True, ex=_STEP_TOLD_FOR_SECONDS):
@@ -84,11 +86,29 @@ def add_to_group_markup(language_code: str | None) -> InlineKeyboardMarkup:
 
 
 async def no_reminder(service_id: int | str) -> None:
-    """Someone who came to write in another's group: "connect your group" is not for them."""
+    """Someone who already has a group (came from /settings or an alert): no reminder to connect one."""
     await databaseExecutor.run(db.execute_single_model, """
         UPDATE users SET onboarding_reminded_at = LOCALTIMESTAMP
         WHERE service_id = %s AND onboarding_reminded_at IS NULL
     """, (str(service_id),))
+
+
+async def mark_member_only(service_id: int | str) -> None:
+    """Someone who came via j_<group> to write in another's group: not counted as a group-owner lead."""
+    await databaseExecutor.run(db.execute_single_model, """
+        UPDATE users SET member_only = TRUE
+        WHERE service_id = %s AND NOT member_only
+    """, (str(service_id),))
+
+
+async def promote_from_member(service_id: int | str) -> bool:
+    """A former j_<group> member opened a plain /start (or connected a group): enters the owner funnel."""
+    row = await databaseExecutor.run(db.fetchone, """
+        UPDATE users SET member_only = FALSE
+        WHERE service_id = %s AND member_only IS TRUE
+        RETURNING id
+    """, (str(service_id),))
+    return row is not None
 
 
 async def reminder_round() -> None:
@@ -101,6 +121,7 @@ async def reminder_round() -> None:
             WHERE u.created_at < LOCALTIMESTAMP - INTERVAL '1 day'
               AND u.created_at > LOCALTIMESTAMP - INTERVAL '3 days'
               AND u.onboarding_reminded_at IS NULL AND u.blocked_at IS NULL
+              AND u.member_only IS FALSE
               AND NOT EXISTS (SELECT 1 FROM user_moderated_chat_connections AS c WHERE c.user_id = u.id)
         ) AND onboarding_reminded_at IS NULL
         RETURNING service_id, language_code

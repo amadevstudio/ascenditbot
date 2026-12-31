@@ -29,7 +29,8 @@ async def sources() -> list[dict]:
 async def untagged_registrations() -> int:
     return (await databaseExecutor.run(db.fetchone, """
         SELECT COUNT(*) FROM users
-        WHERE first_source = %s AND is_admin IS FALSE AND created_at >= CURRENT_TIMESTAMP - interval '12 months'
+        WHERE first_source = %s AND is_admin IS FALSE AND member_only IS FALSE
+            AND created_at >= CURRENT_TIMESTAMP - interval '12 months'
     """, (UNTAGGED,)))['count']
 
 

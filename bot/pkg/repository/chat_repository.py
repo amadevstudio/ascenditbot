@@ -91,6 +91,9 @@ async def create(chat_service_id: str, user_service_id: str, is_owner: bool) \
             user_chat = await databaseExecutor.run(
                 db.insert_model, 'user_moderated_chat_connections', user_chat_data, connection=connection)
 
+            await connection.execute(
+                "UPDATE users SET member_only = FALSE WHERE id = $1 AND member_only IS TRUE", user['id'])
+
             await connection.execute("""
                 INSERT INTO attribution_events
                     (event_key, event_type, user_id, moderated_chat_id, owner)

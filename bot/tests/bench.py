@@ -208,6 +208,7 @@ class Bench:
         """Back to the migrated database (tariffs, prices, currencies) with no users, chats or payments."""
         from framework.repository.storage_connection import Storage
         from pkg.controller.work_controllers import chat_incoming_controller
+        from pkg.service.chat import Chat
 
         await self.sql("""
             TRUNCATE users, moderated_chats, allowed_users, user_moderated_chat_connections, user_tariff_connections,
@@ -217,6 +218,7 @@ class Bench:
         """)
         Storage().connection.flushdb()
         chat_incoming_controller._last_notice.clear()
+        Chat.clear_admins_cache()
         while self.cleanups:
             self.cleanups.pop()()
         self.telegram.reset()

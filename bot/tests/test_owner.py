@@ -187,8 +187,62 @@ async def test_no_reminder_for_who_came_to_write_in_someones_group(bench: Bench)
     owner = await bench.owner(OWNER_RU)
     chat = await bench.group(-100700, owner)
     await bench.private_message(OWNER_EN, f"/start j_{chat['id']}")
+    [row] = await bench.sql('SELECT member_only, onboarding_reminded_at FROM users WHERE service_id = $1',
+                            str(OWNER_EN['id']))
+    assert row['member_only'] is True and row['onboarding_reminded_at'] is None
     await bench.sql("UPDATE users SET created_at = LOCALTIMESTAMP - interval '25 hours'")
     bench.telegram.calls.clear()
     await onboarding.reminder_round()
     reminder = localization.get_message(['onboarding', 'reminder'], 'en')
     assert reminder not in bench.telegram.texts_to(OWNER_EN['id'])
+
+
+async def test_member_only_user_separated_from_owner_funnel_and_promoted_on_start(bench: Bench):
+    """a j_<group> visitor does not inflate owner stats or fire a blocked onboarding alert; a plain /start
+    later promotes them into the owner funnel"""
+    import datetime
+    from tests.bench import BOT_USER
+    from pkg.service import onboarding
+
+    owner = await bench.owner(OWNER_RU)
+    await bench.sql('UPDATE users SET is_admin = TRUE WHERE id = $1', owner['id'])
+    chat = await bench.group(-100700, owner, access_mode='request')
+    visitor = person(777, 'buyer', 'en')
+
+    await bench.private_message(visitor, f"/start j_{chat['id']}")
+    # Blocking the bot must not send an owner-onboarding alert
+    bench.telegram.calls.clear()
+    await bench.feed({'my_chat_member': {
+        'chat': {'id': visitor['id'], 'type': 'private', 'first_name': 'Test'}, 'from': visitor,
+        'date': int(datetime.datetime.now().timestamp()),
+        'old_chat_member': {'status': 'member', 'user': BOT_USER},
+        'new_chat_member': {'status': 'kicked', 'user': BOT_USER, 'until_date': 0}}})
+    assert not _admin_texts(bench), _admin_texts(bench)
+
+    # Admin stats separate member-only visitors from owner counts and tariffs
+    bench.telegram.calls.clear()
+    await bench.private_message(OWNER_RU, '/usersCount')
+    page = bench.telegram.texts_to(OWNER_RU['id'])[-1]
+    assert '👥 <b>Пользователи: 1</b>' in page, page
+    assert 'только доступ в чужие 1' in page, page
+    assert 'заблокировали бота' not in page, page
+    assert '🎫 <b>Тарифы: бесплатный 0</b>' in page, page
+
+    # Later unblocks and sends plain /start: promoted into the owner funnel
+    await bench.feed({'my_chat_member': {
+        'chat': {'id': visitor['id'], 'type': 'private', 'first_name': 'Test'}, 'from': visitor,
+        'date': int(datetime.datetime.now().timestamp()),
+        'old_chat_member': {'status': 'kicked', 'user': BOT_USER, 'until_date': 0},
+        'new_chat_member': {'status': 'member', 'user': BOT_USER}}})
+    bench.telegram.calls.clear()
+    await bench.private_message(visitor, '/start')
+    [row] = await bench.sql('SELECT member_only FROM users WHERE service_id = $1', str(visitor['id']))
+    assert row['member_only'] is False
+    assert '👤 @buyer: новый пользователь, en, источник direct_unknown' in _admin_texts(bench), _admin_texts(bench)
+
+    await bench.sql("UPDATE users SET created_at = LOCALTIMESTAMP - interval '25 hours' WHERE service_id = $1",
+                    str(visitor['id']))
+    bench.telegram.calls.clear()
+    await onboarding.reminder_round()
+    reminder = localization.get_message(['onboarding', 'reminder'], 'en')
+    assert reminder in bench.telegram.texts_to(visitor['id'])

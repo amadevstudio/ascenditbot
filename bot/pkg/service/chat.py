@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import time
 import typing
 from typing import TypedDict, List, Literal
 
@@ -27,6 +28,18 @@ class AccessValidationInterface(ErrorDictInterface, total=False):
 
 class Chat(Service):
     BOT = bot
+    ADMIN_CACHE_TTL = 120.0
+    _admins_cache: dict[int, tuple[float, frozenset[int]]] = {}
+    _admins_locks: dict[int, asyncio.Lock] = {}
+
+    @classmethod
+    def invalidate_admins(cls, chat_service_id: int) -> None:
+        cls._admins_cache.pop(chat_service_id, None)
+
+    @classmethod
+    def clear_admins_cache(cls) -> None:
+        cls._admins_cache.clear()
+        cls._admins_locks.clear()
 
     @staticmethod
     def _chat_type_value(chat_type) -> str:
@@ -76,11 +89,37 @@ class Chat(Service):
 
     @classmethod
     async def is_administrator(cls, chat_service_id: int, user_service_id: int) -> bool:
-        """The member is the group's owner or one of its admins (False when Telegram cannot say)."""
-        chat_member = await cls._get_chat_member(chat_service_id, user_service_id)
-        if isinstance(chat_member, dict):
-            return False
-        return chat_member.status in ('creator', 'administrator')
+        """The member is the group's owner or one of its admins (False when Telegram cannot say).
+        Cached per group with single-flight so a burst of messages makes one Telegram request, not N."""
+        now = time.monotonic()
+        cached = cls._admins_cache.get(chat_service_id)
+        if cached is not None and now - cached[0] < cls.ADMIN_CACHE_TTL:
+            return user_service_id in cached[1]
+
+        lock = cls._admins_locks.setdefault(chat_service_id, asyncio.Lock())
+        async with lock:
+            now = time.monotonic()
+            cached = cls._admins_cache.get(chat_service_id)
+            if cached is not None and now - cached[0] < cls.ADMIN_CACHE_TTL:
+                return user_service_id in cached[1]
+            try:
+                admins = await cls.BOT.get_chat_administrators(chat_service_id)
+            except (telegram_exceptions.TelegramForbiddenError, telegram_exceptions.TelegramBadRequest):
+                return False
+            except Exception as e:
+                logger.warning('Cannot load group administrators', chat_service_id, e)
+                chat_member = await cls._get_chat_member(chat_service_id, user_service_id)
+                if isinstance(chat_member, dict):
+                    return False
+                return chat_member.status in ('creator', 'administrator')
+
+            admin_ids = frozenset(member.user.id for member in admins if member.user is not None)
+            if len(cls._admins_cache) > 5000:
+                cutoff = now - cls.ADMIN_CACHE_TTL
+                for old_chat in [cid for cid, (ts, _) in cls._admins_cache.items() if ts <= cutoff]:
+                    cls._admins_cache.pop(old_chat, None)
+            cls._admins_cache[chat_service_id] = (now, admin_ids)
+            return user_service_id in admin_ids
 
     @classmethod
     async def linked_channel_id(cls, chat_service_id: int) -> int | None:
@@ -103,12 +142,10 @@ class Chat(Service):
         """What keeps the bot from moderating the group: 'not_in_group' (removed, or the group is gone),
         'no_rights' (a plain member, or an admin that cannot delete); None when it can, or Telegram did not say.
         Rights are checked when a group is connected, but an owner may take them away later."""
-        try:
-            chat_member = await cls._get_chat_member(int(chat_service_id), bot.id)
-        except Exception as e:
-            logger.warning('Cannot check the bot rights', chat_service_id, e)
-            return None
-        if isinstance(chat_member, dict) or chat_member.status in ('left', 'kicked'):
+        chat_member = await cls._get_chat_member(int(chat_service_id), bot.id)
+        if isinstance(chat_member, dict):
+            return None if chat_member.get('error') == 'unknown' else 'not_in_group'
+        if chat_member.status in ('left', 'kicked'):
             return 'not_in_group'
         if chat_member.status != 'administrator' or not getattr(chat_member, 'can_delete_messages', False):
             return 'no_rights'

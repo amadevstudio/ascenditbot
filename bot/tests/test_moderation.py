@@ -247,3 +247,60 @@ async def test_admins_moderated_when_not_allowed(bench: Bench):
     await bench.group_message(GROUP, STRANGER)
     [restricted] = bench.telegram.calls_of('restrictChatMember')
     assert restricted.user_id == STRANGER['id']
+
+
+async def test_admin_check_is_cached_and_coalesced(bench: Bench):
+    """a burst of group messages asks Telegram for the group's admins once, not once per message"""
+    import asyncio
+    from tests.bench import administrator
+
+    await _scene(bench)
+    admin = person(611, 'moderator')
+    bench.telegram.members[(GROUP, admin['id'])] = administrator(admin)
+    await asyncio.gather(
+        *(bench.group_message(GROUP, admin, f'm{i}') for i in range(6)),
+        *(bench.group_message(GROUP, STRANGER, f's{i}') for i in range(4)),
+    )
+    assert len(bench.telegram.calls_of('getChatAdministrators')) == 1
+    assert not bench.telegram.calls_of('getChatMember')
+    assert len(bench.telegram.calls_of('deleteMessage')) == 4
+
+
+async def test_admin_cache_invalidated_on_chat_member_update(bench: Bench):
+    """demoting an admin clears the cached admin list at once so their next message is moderated"""
+    from tests.bench import administrator, member
+
+    await _scene(bench)
+    admin = person(611, 'moderator')
+    bench.telegram.members[(GROUP, admin['id'])] = administrator(admin)
+    await bench.group_message(GROUP, admin, 'as admin')
+    assert not bench.telegram.calls_of('deleteMessage')
+
+    bench.telegram.members[(GROUP, admin['id'])] = member(admin)
+    await bench.feed({'chat_member': {
+        'chat': {'id': GROUP, 'type': 'supergroup', 'title': f'Group {GROUP}'},
+        'from': OWNER,
+        'date': int(datetime.datetime.now().timestamp()),
+        'old_chat_member': administrator(admin),
+        'new_chat_member': member(admin),
+    }})
+    await bench.group_message(GROUP, admin, 'after demotion')
+    assert len(bench.telegram.calls_of('deleteMessage')) == 1
+
+
+async def test_bot_rights_problem_ignores_transient_network_error(bench: Bench):
+    """a transient network error does not falsely report the bot as removed from the group"""
+    import os
+    from aiogram.exceptions import TelegramForbiddenError, TelegramNetworkError
+    from pkg.service.chat import Chat
+
+    await _scene(bench)
+    bench.telegram.answers['getChatMember'] = lambda method: TelegramNetworkError(method, 'connection reset')
+    os.environ['ENVIRONMENT'] = 'production'
+    try:
+        assert await Chat.bot_rights_problem(GROUP) is None
+    finally:
+        os.environ['ENVIRONMENT'] = 'development'
+
+    bench.telegram.answers['getChatMember'] = lambda method: TelegramForbiddenError(method, 'Forbidden: kicked')
+    assert await Chat.bot_rights_problem(GROUP) == 'not_in_group'

@@ -113,3 +113,31 @@ async def test_group_page_says_the_size_is_the_reason(bench: Bench):
     assert 'бесплатно бот работает здесь до' in bench.telegram.calls_of('sendMessage', 'editMessageText')[-1].text
     await _round(bench, 1500, days_later=7)
     assert 'участников больше 1000, нужен тариф' in await page()
+
+
+async def test_routine_size_check_preserves_updated_at(bench: Bench):
+    """the daily size check stamps members_checked_at without overwriting moderated_chats.updated_at"""
+    await _group(bench)
+    old = datetime.datetime(2024, 1, 1, 12, 0, 0)
+    await bench.sql('UPDATE moderated_chats SET updated_at = $1', old)
+    await _round(bench, 500)
+    [row] = await bench.sql('SELECT updated_at, members_checked_at FROM moderated_chats')
+    assert row['updated_at'] == old and row['members_checked_at'] is not None
+
+
+async def test_size_check_retries_transient_error_but_stamps_permanent(bench: Bench):
+    """a transient Telegram error leaves members_checked_at unset so the next round retries; a permanent error
+    stamps it so dead groups are not polled every hour"""
+    from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
+    from pkg.service import group_size
+
+    await _group(bench)
+    bench.telegram.answers['getChatMemberCount'] = lambda method: TelegramNetworkError(method, 'timeout')
+    await group_size.round_()
+    [row] = await bench.sql('SELECT members_checked_at FROM moderated_chats')
+    assert row['members_checked_at'] is None
+
+    bench.telegram.answers['getChatMemberCount'] = lambda method: TelegramBadRequest(method, 'chat not found')
+    await group_size.round_()
+    [row] = await bench.sql('SELECT members_checked_at FROM moderated_chats')
+    assert row['members_checked_at'] is not None

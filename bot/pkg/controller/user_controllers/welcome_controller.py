@@ -24,6 +24,7 @@ async def start(params: ControllerParams):
     call, message = params['call'], params['message']
 
     registration_result = None
+    promoted = False
 
     if call is None:
         initial_data = User.analyze_initial_data(message.text)
@@ -36,8 +37,13 @@ async def start(params: ControllerParams):
         # without a group, no reminder to connect one
         chat_id = str(initial_data.get('chat') or '')
         join_id = str(initial_data.get('j') or '')
-        if registration_result.get('is_new') and (chat_id.isdigit() or join_id.isdigit()):
-            await onboarding.no_reminder(message.chat.id)
+        if registration_result.get('is_new'):
+            if join_id.isdigit():
+                await onboarding.mark_member_only(message.chat.id)
+            elif chat_id.isdigit():
+                await onboarding.no_reminder(message.chat.id)
+        elif not join_id.isdigit():
+            promoted = await onboarding.promote_from_member(message.chat.id)
 
         # A link from a group (/settings there, an alert): straight to that group's page
         if chat_id.isdigit() and await chats_controller.open_chat_page(message, int(chat_id), params['language_code']):
@@ -67,7 +73,7 @@ async def start(params: ControllerParams):
     }]
     await message_sender(message.chat.id, message_structures=message_structures)
 
-    if registration_result is not None and registration_result.get('is_new'):
+    if registration_result is not None and (registration_result.get('is_new') or promoted):
         source = registration_result['user'].get('first_source') or '?'
         await onboarding.step(message.chat.id, message.chat.username, 'start',
                               f"{params['language_code'] or '?'}, источник {source}")
@@ -94,6 +100,7 @@ async def menu(params: ControllerParams):
     answer_messages = []
 
     user_id = await User.get_id_by_service_id(message.chat.id)
+    await onboarding.promote_from_member(message.chat.id)
     await onboarding.step(message.chat.id, message.chat.username, 'menu')
 
     user_tariff_info = await Tariff.user_tariff_info(user_id)

@@ -224,6 +224,14 @@ def group_router() -> Router:
                     text=localization.get_message(['group', 'give_rights_button'], language_code),
                     url=ADD_TO_GROUP_URL)]]))
 
+    @router.chat_member(F.chat.type.in_(GROUP_TYPES))
+    async def group_member_status_changed(event: ChatMemberUpdated):
+        """Admin promoted or demoted: drop the cached admin list for this group at once."""
+        was_admin = event.old_chat_member.status in ('creator', 'administrator')
+        is_admin = event.new_chat_member.status in ('creator', 'administrator')
+        if was_admin != is_admin:
+            Chat.invalidate_admins(event.chat.id)
+
     return router
 
 

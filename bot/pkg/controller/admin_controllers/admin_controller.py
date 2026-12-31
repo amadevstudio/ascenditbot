@@ -88,7 +88,8 @@ def format_stats(stats: dict) -> str:
     states = _parts(groups, (('on', "работают"), ('paused', "пауза"), ('disabled', "вне тарифа")))
     reach = " · ".join(filter(None, [
         f"С группами {users['with_groups']}",
-        f"заблокировали бота {users['blocked']}" if users['blocked'] else ""]))
+        f"заблокировали бота {users['blocked']}" if users['blocked'] else "",
+        f"только доступ в чужие {users['members_only']}" if users.get('members_only') else ""]))
     modes = " · ".join(filter(None, [
         (f"белые списки {groups['whitelisted']}" + (f", на срок {groups['timed']}" if groups['timed'] else ""))
         if groups['whitelisted'] else "",

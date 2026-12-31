@@ -12,11 +12,14 @@ from pkg.system.logger import logger
 
 # Ids asked in one request
 BATCH = 100
+IDLE_DISCONNECT_SECONDS = 120
 _SESSION_KEY = 'mtproto:bot_session'
 
 _client = None
 _client_lock = asyncio.Lock()
 _peers: dict[int, object] = {}
+_in_flight = 0
+_idle_task: asyncio.Task | None = None
 
 # Tests put a fake here: an object with async `by_ids(chat_service_id, ids)` and `newest(chat_service_id)`,
 # answering as those below do
@@ -46,6 +49,45 @@ async def _get_client():
         return client
 
 
+def _cancel_idle_disconnect() -> None:
+    global _idle_task
+    if _idle_task is not None and not _idle_task.done():
+        _idle_task.cancel()
+    _idle_task = None
+
+
+def _schedule_idle_disconnect() -> None:
+    """Close the MTProto connection after a quiet spell so Telethon's background update loop stops polling."""
+    global _idle_task
+    _cancel_idle_disconnect()
+
+    async def _close_later():
+        try:
+            await asyncio.sleep(IDLE_DISCONNECT_SECONDS)
+            await disconnect_if_idle()
+        except asyncio.CancelledError:
+            pass
+
+    _idle_task = asyncio.create_task(_close_later())
+
+
+async def disconnect_if_idle() -> None:
+    global _client
+    async with _client_lock:
+        if _in_flight > 0 or _client is None:
+            return
+        client, _client = _client, None
+        _peers.clear()
+        try:
+            if client.is_connected():
+                saved = client.session.save()
+                if saved:
+                    Storage().connection.set(_SESSION_KEY, saved)
+                await client.disconnect()
+        except Exception as e:
+            logger.warning('MTProto disconnect failed', type(e).__name__, e)
+
+
 async def _peer(client, chat_service_id: int):
     """The group as MTProto wants it: a channel id without -100 and its access hash, which a bot may ask with 0
     (checked live)."""
@@ -65,10 +107,13 @@ async def newest(chat_service_id: int) -> int | None:
     """No smaller than the id of the group's newest message: the channel's pts (every new message adds one to both,
     edits and deletions add to pts only; a bot is not given the newest message itself, and top_message of a topic
     comes to a bot as 0). None when MTProto is off or fails (logged)."""
+    global _in_flight
     if not available():
         return None
     if backend is not None:
         return await backend.newest(chat_service_id)
+    _cancel_idle_disconnect()
+    _in_flight += 1
     try:
         from telethon.tl.functions.channels import GetFullChannelRequest
         from telethon.tl.types import InputChannel
@@ -79,6 +124,10 @@ async def newest(chat_service_id: int) -> int | None:
     except Exception as e:
         logger.warning('MTProto full channel failed', chat_service_id, type(e).__name__, e)
         return None
+    finally:
+        _in_flight -= 1
+        if _in_flight == 0 and _client is not None:
+            _schedule_idle_disconnect()
     return result.full_chat.pts
 
 
@@ -87,10 +136,13 @@ async def by_ids(chat_service_id: int, ids: list[int]) -> list[dict] | None:
     Telegram answers about every id it is asked: an id that is not a topic (any other message, or no message yet)
     comes back deleted, as a deleted topic does. None when MTProto is off or fails (logged): the caller goes on
     without it."""
+    global _in_flight
     if not ids or not available():
         return None
     if backend is not None:
         return await backend.by_ids(chat_service_id, ids)
+    _cancel_idle_disconnect()
+    _in_flight += 1
     try:
         from telethon.tl.functions.messages import GetForumTopicsByIDRequest
         from telethon.tl.types import ForumTopicDeleted
@@ -100,6 +152,10 @@ async def by_ids(chat_service_id: int, ids: list[int]) -> list[dict] | None:
     except Exception as e:
         logger.warning('MTProto topics by id failed', chat_service_id, type(e).__name__, e)
         return None
+    finally:
+        _in_flight -= 1
+        if _in_flight == 0 and _client is not None:
+            _schedule_idle_disconnect()
     topics = []
     for topic in result.topics:
         if isinstance(topic, ForumTopicDeleted):

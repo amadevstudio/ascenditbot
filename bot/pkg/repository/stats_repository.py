@@ -8,15 +8,16 @@ db = Database()
 async def collect() -> dict:
     users = await databaseExecutor.run(db.fetchone, """
         SELECT
-            COUNT(*) AS total,
-            COUNT(*) FILTER (WHERE u.language_code LIKE 'ru%%') AS ru,
-            COUNT(*) FILTER (WHERE u.language_code LIKE 'en%%') AS en,
-            COUNT(*) FILTER (WHERE u.created_at > LOCALTIMESTAMP - interval '1 day') AS day,
-            COUNT(*) FILTER (WHERE u.created_at > LOCALTIMESTAMP - interval '7 days') AS week,
-            COUNT(*) FILTER (WHERE u.created_at > LOCALTIMESTAMP - interval '30 days') AS month,
-            COUNT(*) FILTER (WHERE EXISTS (
+            COUNT(*) FILTER (WHERE NOT u.member_only) AS total,
+            COUNT(*) FILTER (WHERE NOT u.member_only AND u.language_code LIKE 'ru%%') AS ru,
+            COUNT(*) FILTER (WHERE NOT u.member_only AND u.language_code LIKE 'en%%') AS en,
+            COUNT(*) FILTER (WHERE NOT u.member_only AND u.created_at > LOCALTIMESTAMP - interval '1 day') AS day,
+            COUNT(*) FILTER (WHERE NOT u.member_only AND u.created_at > LOCALTIMESTAMP - interval '7 days') AS week,
+            COUNT(*) FILTER (WHERE NOT u.member_only AND u.created_at > LOCALTIMESTAMP - interval '30 days') AS month,
+            COUNT(*) FILTER (WHERE NOT u.member_only AND EXISTS (
                 SELECT 1 FROM user_moderated_chat_connections AS umcc WHERE umcc.user_id = u.id)) AS with_groups,
-            COUNT(*) FILTER (WHERE u.blocked_at IS NOT NULL) AS blocked
+            COUNT(*) FILTER (WHERE NOT u.member_only AND u.blocked_at IS NOT NULL) AS blocked,
+            COUNT(*) FILTER (WHERE u.member_only) AS members_only
         FROM users AS u
     """)
     # Who is on each tariff now and how they got there, the bot's admins left out: pay now (a payment or a charge
@@ -34,7 +35,7 @@ async def collect() -> dict:
                 EXISTS (SELECT 1 FROM channel_bonus_claims AS cbc WHERE cbc.user_id = u.id) AS bonus
             FROM users AS u
             LEFT JOIN user_tariff_connections AS utc ON utc.user_id = u.id
-            WHERE u.is_admin IS FALSE
+            WHERE u.is_admin IS FALSE AND u.member_only IS FALSE
         )
         SELECT t.id, t.channels_count, COUNT(p.tariff_id) AS total,
             (SELECT tp.price FROM tariff_prices AS tp WHERE tp.tariff_id = t.id AND tp.currency_code = 'rub') AS price,

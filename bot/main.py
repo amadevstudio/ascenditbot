@@ -48,7 +48,7 @@ async def run():
     await bot.delete_webhook(drop_pending_updates=False)
     # Runs once polling has started (called after start_polling, it ran at shutdown, on a closed session)
     dp.startup.register(on_bot_startup)
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, tasks_concurrency_limit=20)
 
 
 if __name__ == "__main__":

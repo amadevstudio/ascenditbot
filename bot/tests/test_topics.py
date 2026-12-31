@@ -368,3 +368,44 @@ async def test_telegram_asked_when_the_group_page_opens(bench: Bench):
     await bench.tap(OWNER, json.dumps({'tp': 'tpc_page', 'p': 1, 'r': 1}))
     await _scan_done(chat)
     assert len(asked) > count and asked[count] == [1, 4], asked
+
+
+async def test_mtproto_client_disconnects_when_idle_and_waits_for_in_flight(bench: Bench):
+    """idle MTProto client saves its session and disconnects, but never while a request is in flight"""
+    from framework.repository.storage_connection import Storage
+    from pkg.service import topic_lookup
+
+    class FakeSession:
+        def save(self):
+            return 'saved-session-token'
+
+    class FakeClient:
+        def __init__(self):
+            self.session = FakeSession()
+            self.connected = True
+            self.disconnected = 0
+
+        def is_connected(self):
+            return self.connected
+
+        async def disconnect(self):
+            self.connected = False
+            self.disconnected += 1
+
+    fake = FakeClient()
+    topic_lookup._client = fake
+    topic_lookup._peers[GROUP] = object()
+    topic_lookup._in_flight = 1
+    try:
+        await topic_lookup.disconnect_if_idle()
+        assert fake.connected and topic_lookup._client is fake
+
+        topic_lookup._in_flight = 0
+        await topic_lookup.disconnect_if_idle()
+        assert not fake.connected and fake.disconnected == 1
+        assert topic_lookup._client is None and not topic_lookup._peers
+        assert Storage().connection.get(topic_lookup._SESSION_KEY) == b'saved-session-token'
+    finally:
+        topic_lookup._in_flight = 0
+        topic_lookup._client = None
+        topic_lookup._peers.clear()

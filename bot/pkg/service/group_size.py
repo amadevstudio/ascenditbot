@@ -70,15 +70,36 @@ async def round_() -> None:
             logger.error(e, 'Group size: cannot check', chat['id'])
 
 
+_TRANSIENT_TELEGRAM_ERRORS = (
+    telegram_exceptions.TelegramNetworkError,
+    telegram_exceptions.TelegramServerError,
+    telegram_exceptions.TelegramRetryAfter,
+)
+
+
+async def _mark_checked(chat_id: int) -> None:
+    """Stamp members_checked_at without overwriting moderated_chats.updated_at."""
+    await databaseExecutor.run(
+        db.execute_single_model,
+        'UPDATE moderated_chats SET members_checked_at = LOCALTIMESTAMP WHERE id = %s',
+        (chat_id,),
+    )
+
+
 async def _check(chat: dict) -> None:
-    await _set(chat['id'], members_checked_at=datetime.datetime.now())
     if await Chat.bot_rights_problem(chat['service_id']) is not None:
+        await _mark_checked(chat['id'])
         return
     try:
         members = await bot.get_chat_member_count(int(chat['service_id']))
-    except telegram_exceptions.TelegramAPIError as e:
+    except _TRANSIENT_TELEGRAM_ERRORS as e:
         logger.warning('Group size: Telegram did not say', chat['id'], e)
         return
+    except telegram_exceptions.TelegramAPIError as e:
+        await _mark_checked(chat['id'])
+        logger.warning('Group size: Telegram did not say', chat['id'], e)
+        return
+    await _mark_checked(chat['id'])
 
     if members <= constants.free_members:
         if chat['over_free_until'] is not None:
