@@ -247,13 +247,13 @@ async def test_end_of_the_tariff_has_a_button(bench: Bench):
 # The first sales are free
 
 async def test_first_sales_are_free(bench: Bench):
-    """on the free tariff the group sells three entries, the owner hears how many are left; then members can only
+    """on the free tariff the group sells its free entries, the owner hears how many are left; then members can only
     ask, and the owner gets a button to the tariffs"""
     from pkg.service import access
 
     owner, chat = await _scene(bench, access_mode='paid', access_payment='https://pay.example/x',
                                access_plans=json.dumps([{'days': 30, 'amount': '1000', 'currency': 'RUB'}]))
-    for n in range(3):
+    for n in range(access.FREE_SALES):
         assert await access.mode_now(await _chat_row(chat['id'])) == 'paid', n
         buyer = person(900 + n, f'buyer{n}', 'ru')
         await bench.tap(buyer, json.dumps({'tp': 'js', 'c': chat['id'], 'd': 30}))
@@ -263,7 +263,7 @@ async def test_first_sales_are_free(bench: Bench):
         assert entry['expires_at'] is not None
     assert await access.mode_now(await _chat_row(chat['id'])) == 'request'
     texts = bench.telegram.texts_to(OWNER['id'])
-    assert sum('Осталось бесплатных продаж' in text for text in texts) == 2, texts
+    assert sum('Осталось бесплатных продаж' in text for text in texts) == access.FREE_SALES - 1, texts
     assert sum('это было бесплатно' in text for text in texts) == 1
     assert sum('впервые продал' in text for text in bench.telegram.texts_to(-1000000000001)) == 1
 
