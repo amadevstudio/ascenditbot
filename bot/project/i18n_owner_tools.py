@@ -189,14 +189,14 @@ owner_tools_messages = {
                 "limit, how long offenders stay muted.\n\n"
                 "<b>Outsiders</b> (someone off the whitelist writes): on the group's page, \"🚪 Outsiders\". "
                 "The bot deletes the message and then does nothing more, tells you (with \"Allow\"), lets them "
-                "ask for access, or sells it for a term (the first 3 sales are free, then a tariff). You confirm in one "
+                "ask for access, or sells it for a term (the first 10 sales are free, then a tariff). You confirm in one "
                 "tap.\n\n"
                 "<b>Right in the group</b> (admins only, nobody else sees the answers):\n"
                 "/allow in reply to a message, or /allow @nick 7d – let a member write (for 7 days)\n"
                 "/deny @nick – take them off the list\n"
                 "/settings – open the group's page here\n\n"
                 "<b>Free</b>: one group of up to 1000 members with a whitelist and alerts. <b>Paid</b> "
-                "(/subscription): a bigger group, more groups, access for a term, paid entry after 3 sales "
+                "(/subscription): a bigger group, more groups, access for a term, paid entry after 10 sales "
                 "and posting limits.\n\n"
                 "Questions and ideas: the button below, we answer in person.",
             'ru':
@@ -207,14 +207,14 @@ owner_tools_messages = {
                 "все, а ссылки и репосты по доступу), проверять ли админов, лимит постов, мут нарушителей.\n\n"
                 "<b>Посторонние</b> (пишет тот, кого нет в белом списке): на странице группы, \"🚪 Посторонние\". "
                 "Бот удаляет сообщение, а дальше молчит, сообщает вам (с кнопкой \"Разрешить\"), даёт попросить "
-                "доступ или продаёт его на срок (первые 3 продажи бесплатно, дальше на тарифе). Вы подтверждаете в "
+                "доступ или продаёт его на срок (первые 10 продаж бесплатно, дальше на тарифе). Вы подтверждаете в "
                 "одно нажатие.\n\n"
                 "<b>Прямо в группе</b> (только админам, ответы видите только вы):\n"
                 "/allow в ответ на сообщение или /allow @nick 7d – разрешить писать (на 7 дней)\n"
                 "/deny @nick – убрать из списка\n"
                 "/settings – открыть страницу группы здесь\n\n"
                 "<b>Бесплатно</b>: одна группа до 1000 участников с белым списком и оповещениями. <b>Платно</b> "
-                "(/subscription): группа крупнее, больше групп, доступ на срок, платный вход после 3 продаж и "
+                "(/subscription): группа крупнее, больше групп, доступ на срок, платный вход после 10 продаж и "
                 "лимиты постов.\n\n"
                 "Вопросы и идеи: кнопка ниже, отвечаем лично."
         },
@@ -1462,7 +1462,7 @@ owner_tools_messages = {
             'free_sales_over': {
                 'en': "🎉 The bot has sold access to <b>{chat_name}</b> {total} times, and that was free. To keep "
                       "selling, pick a tariff. Until then newcomers ask for access and you decide.",
-                'ru': "🎉 Бот продал доступ в <b>{chat_name}</b> уже {total} раза, и это было бесплатно. Чтобы "
+                'ru': "🎉 Бот продал доступ в <b>{chat_name}</b> уже {total} раз, и это было бесплатно. Чтобы "
                       "продавать дальше, выберите тариф. Пока его нет, новые просят доступ, а решаете вы."
             },
             'approved_toast': {'en': "Access given", 'ru': "Доступ открыт"},
@@ -1544,12 +1544,12 @@ owner_tools_messages = {
             'en':
                 "<b>Every tariff</b>: a whitelist, alerts with \"Allow\" in one tap, commands in the group, "
                 "requests for access through the bot.\n"
-                "<b>Paid entry</b>, when newcomers pay you for a term: the first 3 sales on any tariff, then on paid ones.\n"
+                "<b>Paid entry</b>, when newcomers pay you for a term: the first 10 sales on any tariff, then on paid ones.\n"
                 "<b>Paid tariffs</b> add access for 7 or 30 days and posting limits (1 a day, 3 an hour, 10 in 2 days…).",
             'ru':
                 "<b>На любом тарифе</b>: белый список, оповещения с \"Разрешить\" в одно нажатие, команды в группе, "
                 "заявки на доступ через бота.\n"
-                "<b>Платный вход</b>, когда новые платят вам за срок: первые 3 продажи на любом тарифе, дальше на платных.\n"
+                "<b>Платный вход</b>, когда новые платят вам за срок: первые 10 продаж на любом тарифе, дальше на платных.\n"
                 "<b>Платные тарифы</b> добавляют доступ на 7 или 30 дней и лимит постов (1 в день, 3 в час, 10 за 2 дня…)."
         },
     },

@@ -224,7 +224,7 @@ def plan_text(plan: dict, language_code: str | None) -> str:
 
 # On the free tariff the bot sells this many entries for a group before it asks for a tariff: the owner pays once
 # the bot has earned them something, not for the hope of it
-FREE_SALES = 3
+FREE_SALES = 10
 
 
 async def sales_left(chat_id: int, owner_tariff_id: int | None) -> int | None:
