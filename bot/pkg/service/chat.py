@@ -160,13 +160,12 @@ class Chat(Service):
 
     @staticmethod
     async def _validate_bot_rights(chat_member: telegram_types.ChatMember) -> ErrorDictInterface:
-        if chat_member.status in ['user', 'member'] or chat_member.can_delete_messages is None:
+        if chat_member.status in ('left', 'kicked'):
+            return {'error': 'not_member'}
+        # A demoted bot is 'restricted', not 'member', where the group limits what its members may send
+        if chat_member.status != 'administrator':
             return {'error': 'not_admin'}
-
-        # Unresolved attribute reference 'can_delete_messages' for class 'ChatMember'
-        # It works, but using hash interface don't warn
-        # if chat_member.can_delete_messages is False:
-        if chat_member.can_delete_messages is False:
+        if not getattr(chat_member, 'can_delete_messages', False):
             return {'error': 'cant_edit_messages'}
 
         return {}
