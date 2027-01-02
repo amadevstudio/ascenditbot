@@ -914,6 +914,35 @@ owner_tools_messages = {
                 "Бот в группе <b>{chat_name}</b>, но пока не может удалять сообщения. Нажмите кнопку ниже и снова "
                 "выберите группу: Telegram предложит права, уже отмеченные. После этого бот сам подключит группу."
         },
+        # The bot was moderating the group and no longer can
+        'rights_lost': {
+            'no_rights': {
+                'en':
+                    "⚠️ <b>The bot no longer works in {chat_name}</b>: it has lost the right to delete messages, so "
+                    "anyone can write there.\n\n"
+                    "To bring it back, tap the button below and pick the group: Telegram will offer the rights, "
+                    "ticked.\n\n"
+                    "If it was on purpose, tell us what did not suit you: we read every message.",
+                'ru':
+                    "⚠️ <b>Бот больше не работает в группе {chat_name}</b>: у него забрали право удалять сообщения, "
+                    "и писать там может кто угодно.\n\n"
+                    "Чтобы вернуть, нажмите кнопку ниже и выберите группу: Telegram предложит права, уже "
+                    "отмеченные.\n\n"
+                    "Если так и задумано, напишите, что не подошло: мы читаем всё."
+            },
+            'removed': {
+                'en':
+                    "⚠️ <b>The bot is no longer in {chat_name}</b>, so anyone can write there.\n\n"
+                    "To bring it back, tap the button below and pick the group: Telegram will add the bot with the "
+                    "rights it needs.\n\n"
+                    "If it was on purpose, tell us what did not suit you: we read every message.",
+                'ru':
+                    "⚠️ <b>Бота больше нет в группе {chat_name}</b>, и писать там может кто угодно.\n\n"
+                    "Чтобы вернуть, нажмите кнопку ниже и выберите группу: Telegram добавит бота с нужными "
+                    "правами.\n\n"
+                    "Если так и задумано, напишите, что не подошло: мы читаем всё."
+            },
+        },
     },
     # The way in through the bot (pkg/service/access.py). HTML unless noted
     'access': {

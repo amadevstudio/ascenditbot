@@ -15,10 +15,12 @@ from aiogram.filters import BaseFilter, Command, CommandObject
 from aiogram.types import ChatMemberUpdated, EphemeralMessageParameters, InlineKeyboardButton, \
     InlineKeyboardMarkup, Message
 
+from framework.repository.storage_connection import Storage
 from framework.system import telegram_exceptions, telegram_types
 from framework.system.bot_setup import bot
 from lib.language import localization
 from pkg.controller.routers.quick_actions_router import lift_restriction
+from pkg.repository import chat_repository
 from pkg.service.allowed_user import AllowedUser, full_name, parse_member_words, parse_term
 from pkg.service import group_connect, onboarding
 from pkg.service.chat import Chat
@@ -31,6 +33,7 @@ from project.i18n_owner_tools import ADD_TO_GROUP_URL
 
 GROUP_TYPES = (aiogram.enums.chat_type.ChatType.GROUP, aiogram.enums.chat_type.ChatType.SUPERGROUP)
 _TELEGRAM_SERVICE_ID = 777000
+_RIGHTS_LOST_TOLD_FOR_SECONDS = 600
 
 
 class GroupAdmin(BaseFilter):
@@ -193,7 +196,10 @@ def group_router() -> Router:
     @router.my_chat_member(F.chat.type.in_(GROUP_TYPES))
     async def bot_status_changed(event: ChatMemberUpdated):
         """Made an admin that can delete messages: connect the group for the one who did it and send them its
-        page. Added without those rights: tell them what is missing."""
+        page. Added without those rights: tell them what is missing. Lost them: tell the group's owner."""
+        if _can_moderate(event.old_chat_member) and not _can_moderate(event.new_chat_member):
+            await _tell_rights_lost(event)
+            return
         user = event.from_user
         if user is None or user.is_bot:
             return
@@ -202,7 +208,7 @@ def group_router() -> Router:
         if await User.find_by_service_id(user.id) is None:
             return  # never started the bot: it cannot write to them
 
-        if new.status == 'administrator' and getattr(new, 'can_delete_messages', False):
+        if _can_moderate(new):
             connected = await _connect(event.chat.id, user)
             if 'error' in connected:
                 await _dm(user, localization.get_message(
@@ -216,7 +222,7 @@ def group_router() -> Router:
             await onboarding.step(user.id, user.username, 'connected', event.chat.title or '',
                                   group=event.chat.id)
             await _open_page(user, connected['moderated_chat_id'])
-        elif new.status in ('member', 'administrator'):
+        elif _in_group(new):
             # Added without the right to delete: one tap opens Telegram's screen with the rights ticked
             await _dm(user, localization.get_message(
                 ['group', 'needs_admin'], language_code, chat_name=html.escape(event.chat.title or '')),
@@ -235,8 +241,42 @@ def group_router() -> Router:
     return router
 
 
-async def _dm(user: telegram_types.User, text: str, markup: InlineKeyboardMarkup | None = None):
+def _can_moderate(member: telegram_types.ChatMember) -> bool:
+    return member.status == 'administrator' and bool(getattr(member, 'can_delete_messages', False))
+
+
+def _in_group(member: telegram_types.ChatMember) -> bool:
+    """'restricted' is a plain member too, where the group limits what its members may send."""
+    return member.status in ('member', 'administrator') or (
+        member.status == 'restricted' and bool(getattr(member, 'is_member', False)))
+
+
+async def _tell_rights_lost(event: ChatMemberUpdated) -> None:
+    """The bot was moderating the group and no longer can: without a word the owner would think it still does.
+    Whoever did it, the owner is told, once in a while if the rights go back and forth."""
+    chat = await Chat.find_by({'service_id': str(event.chat.id)})
+    if chat is None or not chat['active'] or chat['disabled']:
+        return
+    owner = await chat_repository.chat_creator(chat['id'])
+    if owner is None or not Storage().connection.set(
+            f"rights_lost:{chat['id']}", 1, nx=True, ex=_RIGHTS_LOST_TOLD_FOR_SECONDS):
+        return
+    language_code = owner['language_code']
+    text = localization.get_message(
+        ['group', 'rights_lost', 'no_rights' if _in_group(event.new_chat_member) else 'removed'], language_code,
+        chat_name=html.escape(event.chat.title or ''))
+    await _dm(int(owner['service_id']), text, InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=localization.get_message(['group', 'give_rights_button'], language_code),
+                              url=ADD_TO_GROUP_URL)],
+        [InlineKeyboardButton(text=localization.get_message(['help', 'contact_button'], language_code),
+                              url=onboarding.SUPPORT_URL)]]))
+    await onboarding.step(owner['service_id'], owner.get('nickname'), 'rights_lost', event.chat.title or '',
+                          anyone=True)
+
+
+async def _dm(user: telegram_types.User | int, text: str, markup: InlineKeyboardMarkup | None = None):
+    user_id = user if isinstance(user, int) else user.id
     try:
-        await bot.send_message(user.id, text, parse_mode='HTML', disable_web_page_preview=True, reply_markup=markup)
+        await bot.send_message(user_id, text, parse_mode='HTML', disable_web_page_preview=True, reply_markup=markup)
     except (telegram_exceptions.TelegramBadRequest, telegram_exceptions.TelegramForbiddenError) as e:
-        logger.warning('Cannot write to the user', user.id, e)
+        logger.warning('Cannot write to the user', user_id, e)

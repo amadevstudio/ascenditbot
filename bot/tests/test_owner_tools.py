@@ -864,6 +864,64 @@ async def test_lost_rights_say_how_to_fix_in_list_page_and_menu(bench: Bench):
     assert not any('не может удалять' in text for text in _private_texts(bench, OWNER))
 
 
+def _plain_member(is_member: bool = True) -> dict:
+    """The bot without admin rights in a group that limits its members: 'restricted', with no word on deleting."""
+    allowed = ('can_send_messages', 'can_send_audios', 'can_send_documents', 'can_send_photos', 'can_send_videos',
+               'can_send_video_notes', 'can_send_voice_notes', 'can_send_polls', 'can_send_other_messages',
+               'can_react_to_messages', 'can_invite_users', 'can_manage_topics')
+    denied = ('can_add_web_page_previews', 'can_edit_tag', 'can_change_info', 'can_pin_messages')
+    return {'status': 'restricted', 'user': BOT_USER, 'is_member': is_member, 'until_date': 0,
+            **{right: True for right in allowed}, **{right: False for right in denied}}
+
+
+async def _bot_became(bench: Bench, new: dict, old: dict | None = None, by: dict = OWNER):
+    bench.telegram.members[(GROUP, BOT_ID)] = new
+    await bench.feed({'my_chat_member': {
+        'chat': {'id': GROUP, 'type': 'supergroup', 'title': 'Ads & co'}, 'from': by,
+        'date': int(datetime.datetime.now().timestamp()),
+        'old_chat_member': old or administrator(BOT_USER), 'new_chat_member': new}})
+
+
+async def test_lost_rights_are_told_to_the_owner_at_once(bench: Bench):
+    """the bot is demoted (a plain member is 'restricted' where the group limits members) or removed, by the owner,
+    another admin or an anonymous one: the group's owner hears of it with the button that gives the rights back,
+    once in ten minutes; a paused group is not worth a word"""
+    from framework.repository.storage_connection import Storage
+
+    _, chat = await _scene(bench)
+    anonymous = {'id': 1087968824, 'is_bot': True, 'first_name': 'Group', 'username': 'GroupAnonymousBot'}
+    for new, by, words in ((_plain_member(), OWNER, 'забрали право'), (member(BOT_USER), anonymous, 'забрали право'),
+                           ({'status': 'kicked', 'user': BOT_USER, 'until_date': 0}, anonymous, 'больше нет в группе'),
+                           ({'status': 'left', 'user': BOT_USER}, OWNER, 'больше нет в группе')):
+        bench.telegram.calls.clear()
+        await _bot_became(bench, new, by=by)
+        [told] = bench.telegram.sent_to(OWNER['id'])
+        assert words in told.text and 'Ads &amp; co' in told.text, told.text
+        assert [b['text'] for b in _buttons(told)] == ['🔧 Дать боту права', '💬 Написать нам']
+        await _bot_became(bench, new, by=by)
+        assert len(bench.telegram.sent_to(OWNER['id'])) == 1
+        Storage().connection.delete(f"rights_lost:{chat['id']}")
+
+    bench.telegram.calls.clear()
+    await bench.sql('UPDATE moderated_chats SET active = FALSE')
+    await _bot_became(bench, _plain_member())
+    assert bench.telegram.sent_to(OWNER['id']) == []
+
+
+async def test_group_page_when_the_bot_is_a_restricted_member(bench: Bench):
+    """opening the group's page says how to give the rights back, whatever Telegram calls the bot's status"""
+    _, chat = await _scene(bench)
+    await bench.private_message(OWNER, '/start')
+    for status, words in ((_plain_member(), 'Бот не может удалять сообщения в этой группе'),
+                          ({'status': 'left', 'user': BOT_USER}, 'Бота нет в этой группе')):
+        bench.telegram.members[(GROUP, BOT_ID)] = status
+        await bench.tap(OWNER, json.dumps({'tp': 'my_chats'}))
+        bench.telegram.calls.clear()
+        await bench.tap(OWNER, json.dumps({'tp': 'chat', 'id': chat['id']}))
+        [fix] = bench.telegram.sent_to(OWNER['id'])
+        assert words in fix.text, fix.text
+
+
 async def test_admin_bot_page_splits_users_by_tariff(bench: Bench):
     """the bot's page says how many are on each tariff and how they got there: pay now, paid before (a term given
     by hand), the trial, the bonus for subscribing to the channels; the bot's admins are not counted; a tariff
