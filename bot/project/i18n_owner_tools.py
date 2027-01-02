@@ -1344,6 +1344,19 @@ owner_tools_messages = {
             'request_hint': {'en': "Tap the button and the group's owner gets your request.",
                              'ru': "Нажмите кнопку, и владелец группы получит заявку."},
             'paid_hint': {'en': "Pick a term:", 'ru': "Выберите срок:"},
+            # Everyone who manages the group has blocked the bot
+            'away': {
+                'en': "⚠️ The group's owner cannot be reached through the bot now, so access is not given or sold "
+                      "here. Please do not pay. Ask the owner in person or come back later.",
+                'ru': "⚠️ С владельцем группы сейчас нельзя связаться через бота, поэтому доступ здесь не выдаётся и "
+                      "не продаётся. Пожалуйста, не платите. Напишите владельцу лично или загляните позже."
+            },
+            'away_pending': {
+                'en': "⚠️ The owner cannot be reached through the bot now. Your request is saved and waits for them. "
+                      "If you have paid, write to the owner in person.",
+                'ru': "⚠️ С владельцем сейчас нельзя связаться через бота. Заявка сохранена и ждёт его. Если вы уже "
+                      "заплатили, напишите владельцу лично."
+            },
             'have_forever': {'en': "✅ You have access to this group, you can write.",
                              'ru': "✅ У вас есть доступ к этой группе, можно писать."},
             'have_until': {'en': "✅ You have access until {date}.", 'ru': "✅ У вас есть доступ до {date}."},
@@ -1424,6 +1437,12 @@ owner_tools_messages = {
                 'already': {'en': "Your request is already with the owner", 'ru': "Заявка уже у владельца"},
                 'reminded': {'en': "The owner is reminded", 'ru': "Напомнили владельцу"},
                 'cancelled': {'en': "The request is cancelled", 'ru': "Заявка отменена"},
+                'away': {'en': "The owner cannot be reached through the bot now. Please do not pay.",
+                         'ru': "С владельцем сейчас нельзя связаться через бота. Пожалуйста, не платите."},
+                'away_saved': {'en': "The request is saved, but the owner cannot be reached through the bot now. If "
+                                     "you have paid, write to them in person.",
+                               'ru': "Заявка сохранена, но с владельцем сейчас нельзя связаться через бота. Если вы "
+                                     "уже заплатили, напишите ему лично."},
                 'too_soon': {'en': "You can remind in a few hours", 'ru': "Напомнить можно через несколько часов"},
                 'unavailable': {'en': "This option is no longer offered", 'ru': "Этот вариант больше не предлагается"},
                 'not_paid_yet': {'en': "No payment yet. If you have paid, give it a minute.",

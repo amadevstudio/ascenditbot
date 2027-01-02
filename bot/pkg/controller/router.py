@@ -8,9 +8,13 @@ from pkg.controller.routers.private_status_router import private_status_router
 from pkg.controller.routers.quick_actions_router import quick_actions_router
 from pkg.controller.routers.user_router import user_router
 from pkg.controller.routers.work_router import work_router
+from pkg.controller.middlewares.trail_middleware import TrailMiddleware
 
 
 def init_routes(dispatcher):
+    dispatcher.message.outer_middleware(TrailMiddleware())
+    dispatcher.callback_query.outer_middleware(TrailMiddleware())
+
     # First: the channel's direct messages chat is a supergroup, the work router must not treat it as moderated
     dispatcher.include_router(direct_messages_router())
 

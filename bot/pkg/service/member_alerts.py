@@ -11,13 +11,10 @@ import secrets
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from framework.repository.storage_connection import Storage
-from framework.system import telegram_exceptions
-from framework.system.bot_setup import bot
 from lib.language import localization
 from pkg.repository import allowed_user_repository, chat_repository
 from pkg.service.allowed_user import full_name
-from pkg.service.user_storage import UserStorage
-from pkg.system.logger import logger
+from pkg.service.private_message import write
 
 TOKEN_TTL_SECONDS = 30 * 86400
 # One alert per member and group a day, and no more than this many alerts per group a day
@@ -81,16 +78,6 @@ def access_buttons(token: str, chat_id: int, language_code: str, renew: bool = F
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def _send(user: dict, text: str, markup: InlineKeyboardMarkup | None):
-    try:
-        await bot.send_message(int(user['service_id']), text, parse_mode='HTML', reply_markup=markup,
-                               disable_web_page_preview=True)
-        # The next screen of the menu is a new message below the alert, not an edit of an older one
-        UserStorage.set_resend(int(user['service_id']))
-    except (telegram_exceptions.TelegramForbiddenError, telegram_exceptions.TelegramBadRequest) as e:
-        logger.warning('Cannot send an alert to', user['service_id'], e)
-
-
 class MemberAlerts:
     @staticmethod
     def _rate_allows(chat_id: int, user_service_id: int) -> bool:
@@ -135,7 +122,7 @@ class MemberAlerts:
             else:
                 text += "\n\n" + localization.get_message(['alerts', 'removed', 'no_text'], language_code)
             text += "\n\n" + localization.get_message(['alerts', 'removed', 'hint'], language_code)
-            await _send(user, text, access_buttons(token, chat_data['id'], language_code))
+            await write(user['service_id'], 'outsider', text, access_buttons(token, chat_data['id'], language_code))
 
     @staticmethod
     async def expiry_round(now: datetime.datetime | None = None) -> None:
@@ -154,7 +141,8 @@ class MemberAlerts:
                     text = localization.get_message(
                         ['alerts', 'expiry', key], language_code, member=member,
                         chat_name=html.escape(entry['chat_name'] or ''), date=format_date(entry['expires_at']))
-                    await _send(user, text, access_buttons(token, entry['chat_id'], language_code, renew=True))
+                    await write(user['service_id'], 'expiry', text,
+                                access_buttons(token, entry['chat_id'], language_code, renew=True))
                 # The member too, with a way to extend, when the group lets people in through the bot
                 from pkg.service.access_messages import remind_member
                 await remind_member(dict(entry), key)

@@ -139,6 +139,16 @@ async def user_working_chats(user_id: int) -> List[ModeratedChatInterface]:
     """, (int(user_id),))
 
 
+async def owner_working_chats(user_id: int) -> List[ModeratedChatInterface]:
+    """The same, only the groups the user owns."""
+    return await databaseExecutor.run(db.fetchall, """
+        SELECT mc.* FROM moderated_chats AS mc
+        INNER JOIN user_moderated_chat_connections AS umcc ON (umcc.moderated_chat_id = mc.id)
+        WHERE umcc.user_id = %s AND umcc.owner IS TRUE AND mc.active AND NOT mc.disabled
+        ORDER BY mc.name, mc.created_at
+    """, (int(user_id),)) or []
+
+
 async def user_chats(user_id: str, order_by: str, limit: int, offset: int) -> List[ModeratedChatInterface]:
     if order_by == "created_at":
         order_by = "mc.created_at"

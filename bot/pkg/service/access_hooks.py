@@ -16,8 +16,9 @@ from lib.language import localization
 from pkg.repository import access_repository, chat_repository
 from pkg.service import access, access_payments
 from pkg.service.access import Requests
-from pkg.service.access_messages import _button, _send, request_member
+from pkg.service.access_messages import _button, request_member
 from pkg.service.access_providers import tribute, yoomoney
+from pkg.service.private_message import write
 from pkg.system.logger import logger
 
 # A test notification is answered once a minute at most
@@ -31,7 +32,7 @@ async def _tell_managers(chat: dict, key: list, markup_for=None, **kwargs):
     chat_name = html.escape(await Chat.name_of(chat))
     for manager in await chat_repository.managers(chat['id']):
         language_code = manager['language_code']
-        await _send(manager['service_id'], localization.get_message(
+        await write(manager['service_id'], 'provider', localization.get_message(
             ['access', 'hooks', *key], language_code, chat_name=chat_name, **kwargs),
             markup_for(language_code) if markup_for else None)
 

@@ -18,7 +18,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from framework.system import telegram_exceptions, telegram_types
 from lib.language import localization
 from pkg.controller.routers.quick_actions_router import QuickAction, _managed_chat, lift_restriction
-from pkg.repository import access_repository, allowed_user_repository
+from pkg.repository import access_repository, allowed_user_repository, chat_repository
 from pkg.service import access, access_payments, ads
 from pkg.service.access import Requests
 from pkg.service.access_messages import (callback, declined_message, request_markup, request_member, request_text,
@@ -56,6 +56,14 @@ def _invoice_rows(chat_id: int, request: dict, language_code: str | None) -> lis
     return rows
 
 
+async def _nobody_answers(chat: dict, mode: str) -> bool:
+    """Everyone who manages the group has blocked the bot: a request, or "I paid", would reach no one. A payment
+    service tells the bot of a payment itself, so it needs nobody."""
+    if mode == 'paid' and access_payments.provider_of(chat) is not None:
+        return False
+    return all(manager['blocked_at'] is not None for manager in await chat_repository.managers(chat['id']))
+
+
 async def member_page(chat_id: int, user, language_code: str | None) -> tuple[str, InlineKeyboardMarkup | None]:
     """The group as a member off its whitelist sees it: the owner's terms, then what they can do now."""
     chat = await Chat.find(chat_id)
@@ -71,6 +79,7 @@ async def member_page(chat_id: int, user, language_code: str | None) -> tuple[st
                                                            url=f"https://t.me/{constants.bot_nickname}"
                                                                f"?start=chat_{chat['id']}")]])
 
+    away = await _nobody_answers(chat, mode)
     current = await access.current_access(chat['id'], str(user.id), user.username)
     lines = [_text(['member', 'title'], language_code, chat_name=html.escape(await Chat.name_of(chat)))]
     if current is None:
@@ -91,7 +100,7 @@ async def member_page(chat_id: int, user, language_code: str | None) -> tuple[st
             lines.append(_text(['member', 'have_forever'], language_code))
         else:
             lines.append(_text(['member', 'have_until'], language_code, date=format_date(current['expires_at'])))
-            if mode == 'paid' and not pending:
+            if mode == 'paid' and not pending and not away:
                 lines.append(_text(['member', 'extend_hint'], language_code))
                 rows += plan_rows()
     if pending and latest['kind'] == 'paid_auto' and (current is None or current['expires_at'] is not None):
@@ -107,7 +116,9 @@ async def member_page(chat_id: int, user, language_code: str | None) -> tuple[st
             lines.append(_text(['member', 'pending_paid'], language_code, date=date,
                                plan=access.plan_text(plan, language_code)))
         # Reminding is offered once the owner has had some hours to answer
-        if not _recent(latest['reminded_at'] or latest['created_at']):
+        if away:
+            lines.append(_text(['member', 'away_pending'], language_code))
+        elif not _recent(latest['reminded_at'] or latest['created_at']):
             rows.append([_button(_text(['member', 'buttons', 'remind'], language_code),
                                  {'tp': 'jr', 'c': chat['id']})])
         # Taking the request back: asked by mistake, or another term
@@ -117,6 +128,8 @@ async def member_page(chat_id: int, user, language_code: str | None) -> tuple[st
         pass
     elif latest is not None and latest['status'] == 'rejected' and _recent(latest['decided_at']):
         lines.append(_text(['member', 'rejected_recently'], language_code, date=format_date(latest['decided_at'])))
+    elif away:
+        lines.append(_text(['member', 'away'], language_code))
     elif mode == 'request':
         lines.append(_text(['member', 'request_hint'], language_code))
         rows.append([_button(_text(['member', 'buttons', 'request'], language_code),
@@ -208,6 +221,10 @@ def access_router() -> Router:
             if chat is not None:
                 await _show_page(call, chat['id'])
             return
+        if await _nobody_answers(chat, 'paid'):
+            await call.answer(_text(['member', 'toasts', 'away'], language_code), show_alert=True)
+            await _show_page(call, chat['id'])
+            return
 
         chat_name = html.escape(await Chat.name_of(chat))
         plan_text = access.plan_text(chosen, language_code)
@@ -279,9 +296,10 @@ def access_router() -> Router:
             'provider': None if chosen is None else 'link'})
         if request is None:
             await call.answer(_text(['member', 'toasts', 'already'], language_code), show_alert=True)
-        else:
-            await send_request({**chat, 'name': await Chat.name_of(chat)}, request)
+        elif await send_request({**chat, 'name': await Chat.name_of(chat)}, request):
             await call.answer(_text(['member', 'toasts', 'sent'], language_code))
+        else:
+            await call.answer(_text(['member', 'toasts', 'away_saved'], language_code), show_alert=True)
         await _show_page(call, chat['id'])
 
     @router.callback_query(QuickAction('jr'))
@@ -298,8 +316,11 @@ def access_router() -> Router:
             await call.answer(_text(['member', 'toasts', 'too_soon'], language_code), show_alert=True)
             return
         await Requests.update(latest['id'], {'reminded_at': datetime.datetime.now()})
-        await send_request({**chat, 'name': await Chat.name_of(chat)}, latest, reminder=True)
-        await call.answer(_text(['member', 'toasts', 'reminded'], language_code))
+        if await send_request({**chat, 'name': await Chat.name_of(chat)}, latest, reminder=True):
+            await call.answer(_text(['member', 'toasts', 'reminded'], language_code))
+        else:
+            await call.answer(_text(['member', 'toasts', 'away_saved'], language_code), show_alert=True)
+            await _show_page(call, chat['id'])
 
     @router.callback_query(QuickAction('jc'))
     async def cancel_request(call: CallbackQuery, data: dict):

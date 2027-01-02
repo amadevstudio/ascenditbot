@@ -49,7 +49,8 @@ class User(Service):
     async def bot_is_blocked(cls, chat_id: int):
         """The bot cannot write to them: remembered, the menu's state dropped. The tariff they paid for stays and
         ends on its own day: their groups are still moderated."""
-        await user_repository.set_blocked(str(chat_id), True)
+        from pkg.service import departures
+        await departures.blocked(chat_id, found_by='refusal')
         UserStorage.clear_storage(chat_id)
         logger.info("User blocked, tg:", chat_id)
 
