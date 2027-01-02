@@ -1,10 +1,10 @@
 """The user blocks or unblocks the bot: Telegram sends my_chat_member in the private chat. Kept in users.blocked_at
-for the admin numbers (pkg/repository/stats_repository.py): the people the bot can still reach."""
+for the admin numbers (pkg/repository/stats_repository.py): the people the bot can still reach. When and after
+what they left: pkg/service/departures.py."""
 from aiogram import F, Router
 from aiogram.types import ChatMemberUpdated
 
-from pkg.repository import user_repository
-from pkg.service import onboarding
+from pkg.service import departures
 from pkg.system.logger import logger
 
 
@@ -15,10 +15,11 @@ def private_status_router() -> Router:
     async def private_status_changed(event: ChatMemberUpdated):
         blocked = event.new_chat_member.status == 'kicked'
         try:
-            await user_repository.set_blocked(str(event.chat.id), blocked)
+            if blocked:
+                await departures.blocked(event.chat.id, event.chat.username)
+            else:
+                await departures.returned(event.chat.id)
         except Exception as e:
             logger.error(e, 'Private status: cannot save', event.chat.id, blocked)
-        if blocked:
-            await onboarding.step(event.chat.id, event.chat.username, 'blocked')
 
     return router

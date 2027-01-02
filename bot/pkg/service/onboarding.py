@@ -11,7 +11,6 @@ from framework.repository.database_executor import databaseExecutor
 from framework.repository.storage_connection import Storage
 from framework.system.bot_setup import bot
 from lib.language import localization
-from pkg.repository import user_repository
 from pkg.repository.database_connection import Database
 from pkg.service.message_sender import MessageSender
 from pkg.system.logger import logger
@@ -115,6 +114,8 @@ async def promote_from_member(service_id: int | str) -> bool:
 async def reminder_round() -> None:
     """Once, a day to three after /start: no group connected and the bot not blocked. The row is marked before
     the message goes, so a failed send is not retried every hour."""
+    from pkg.service.private_message import write
+
     users = await databaseExecutor.run(db.fetchall, """
         UPDATE users SET onboarding_reminded_at = LOCALTIMESTAMP
         WHERE id IN (
@@ -128,14 +129,7 @@ async def reminder_round() -> None:
         RETURNING service_id, language_code
     """)
     for user in users or []:
-        try:
-            await bot.send_message(
-                int(user['service_id']), localization.get_message(['onboarding', 'reminder'], user['language_code']),
-                parse_mode='HTML', reply_markup=add_to_group_markup(user['language_code']))
-        except telegram_exceptions.TelegramForbiddenError:
-            await user_repository.set_blocked(user['service_id'], True)
-            continue
-        except telegram_exceptions.TelegramBadRequest as e:
-            logger.warning('Onboarding: cannot remind', user['service_id'], e)
-            continue
-        await step(user['service_id'], None, 'reminded')
+        if await write(user['service_id'], 'reminder',
+                       localization.get_message(['onboarding', 'reminder'], user['language_code']),
+                       add_to_group_markup(user['language_code'])):
+            await step(user['service_id'], None, 'reminded')

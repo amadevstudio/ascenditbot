@@ -8,7 +8,6 @@ import html
 
 from aiogram import exceptions as telegram_exceptions
 
-from framework.controller.message_tools import message_sender
 from framework.repository.database_executor import databaseExecutor
 from framework.system.bot_setup import bot
 from lib.language import localization
@@ -16,7 +15,7 @@ from pkg.repository import tariff_repository
 from pkg.repository.database_connection import Database
 from pkg.service import onboarding
 from pkg.service.chat import Chat
-from pkg.service.user_storage import UserStorage
+from pkg.service.private_message import write_page
 from pkg.system.logger import logger
 from project import constants
 
@@ -137,7 +136,7 @@ async def _set(chat_id: int, **fields) -> None:
 async def _tell(chat: dict, key: str, **kwargs) -> None:
     language_code = chat['language_code']
     try:
-        await message_sender(int(chat['user_service_id']), resending=True, message_structures=[{
+        await write_page(chat['user_service_id'], 'group_size', [{
             'type': 'text', 'parse_mode': 'HTML',
             'text': localization.get_message(
                 ['group_size', key], language_code, chat_name=html.escape(chat['name'] or ''),
@@ -145,6 +144,5 @@ async def _tell(chat: dict, key: str, **kwargs) -> None:
             'reply_markup': [] if key == 'back' else [[{
                 'text': localization.get_message(['subscription', 'buttons', 'choose_tariff'], language_code),
                 'callback_data': {'tp': 'tariffs'}}]]}])
-        UserStorage.set_resend(int(chat['user_service_id']))
     except Exception as e:
         logger.warning('Group size: cannot tell the owner', chat['id'], e)

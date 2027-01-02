@@ -77,9 +77,21 @@ async def update_by_service_id(service_id: str, data: UserInterface) -> UserInte
     return await update({**data, 'id': user_id})
 
 
-async def set_blocked(service_id: str, blocked: bool) -> None:
-    """Blocked the bot (now) or unblocked it (null); the first block's time is kept until an unblock."""
-    await databaseExecutor.run(db.execute_single_model, """
-        UPDATE users SET blocked_at = CASE WHEN %s THEN COALESCE(blocked_at, LOCALTIMESTAMP) END
-        WHERE service_id = %s
-    """, (blocked, service_id))
+async def mark_blocked(service_id: str) -> dict | None:
+    """Blocked the bot now: the user, or None when that was known already (or they are not a user)."""
+    return await databaseExecutor.run(db.fetchone, """
+        UPDATE users SET blocked_at = LOCALTIMESTAMP WHERE service_id = %s AND blocked_at IS NULL RETURNING *
+    """, (service_id,))
+
+
+async def mark_unblocked(service_id: str) -> dict | None:
+    """The user, or None when they had not blocked the bot."""
+    return await databaseExecutor.run(db.fetchone, """
+        UPDATE users SET blocked_at = NULL WHERE service_id = %s AND blocked_at IS NOT NULL RETURNING *
+    """, (service_id,))
+
+
+async def is_blocked(service_id: str) -> bool:
+    return await databaseExecutor.run(db.fetchone, """
+        SELECT id FROM users WHERE service_id = %s AND blocked_at IS NOT NULL
+    """, (service_id,)) is not None

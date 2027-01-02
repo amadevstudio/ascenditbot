@@ -1,14 +1,13 @@
 import asyncio
 import datetime
 
-from framework.controller.message_tools import message_sender
 from lib.language import localization
 from pkg.service.channel_bonus import ChannelBonus
 from pkg.service.member_alerts import MemberAlerts
+from pkg.service.private_message import write_page
 from pkg.service import group_size, onboarding
 from pkg.service.tariff import Tariff
 from pkg.repository import attribution_repository
-from pkg.service.user_storage import UserStorage
 from pkg.system.logger import logger
 from pkg.template.tariff import auto_update
 
@@ -82,8 +81,7 @@ async def subscription_handler_action():
                     'parse_mode': 'HTML',
                     'reply_markup': _tariffs_button(user['language_code'])
                 }]
-                await message_sender(int(user['service_id']), resending=True, message_structures=message_structures)
-                UserStorage.set_resend(int(user['service_id']))
+                await write_page(user['service_id'], 'tariff', message_structures)
 
         except Exception as e:
             logger.error(e, "Subscription Handler")
@@ -101,14 +99,13 @@ async def subscription_handler_notifier():
         logger.info("Subscription Handler:", f"Notifying {user['id']}")
 
         try:
-            await message_sender(int(user['service_id']), resending=True, message_structures=[{
+            await write_page(user['service_id'], 'tariff', [{
                 'type': 'text',
                 'text': await auto_update.remaining_days_left_message(
                     user['id'], user['language_code'], notify_about_days),
                 'parse_mode': 'HTML',
                 'reply_markup': _tariffs_button(user['language_code'])
             }])
-            UserStorage.set_resend(int(user['service_id']))
         except Exception as e:
             logger.error(e, "Subscription Handler")
 
@@ -128,9 +125,8 @@ async def notify_bonus_lost(claim: dict, channels: list[dict], days: int, end_da
             lines.append(text('lost_days', days=days, date=end_date.strftime('%d.%m.%Y')))
         on_free = (await Tariff.user_tariff_info(claim['user_id']))['tariff_id'] == Tariff.FREE_TARIFF_ID
         lines.append(text('lost_free' if on_free else 'lost_later'))
-        await message_sender(int(claim['service_id']), resending=True, message_structures=[{
+        await write_page(claim['service_id'], 'bonus', [{
             'type': 'text', 'parse_mode': 'HTML', 'disable_web_page_preview': True,
             'text': '\n\n'.join(lines), 'reply_markup': channel_buttons(channels)}])
-        UserStorage.set_resend(int(claim['service_id']))
     except Exception as e:
         logger.warning('Channel bonus: cannot tell the user', claim['user_id'], e)

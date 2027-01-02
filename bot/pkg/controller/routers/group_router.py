@@ -22,9 +22,10 @@ from lib.language import localization
 from pkg.controller.routers.quick_actions_router import lift_restriction
 from pkg.repository import chat_repository
 from pkg.service.allowed_user import AllowedUser, full_name, parse_member_words, parse_term
-from pkg.service import group_connect, onboarding
+from pkg.service import departures, group_connect, onboarding
 from pkg.service.chat import Chat
 from pkg.service.member_alerts import format_date
+from pkg.service.private_message import write
 from pkg.service.tariff import Tariff
 from pkg.service.user import User
 from pkg.system.logger import logger
@@ -200,6 +201,8 @@ def group_router() -> Router:
         if _can_moderate(event.old_chat_member) and not _can_moderate(event.new_chat_member):
             await _tell_rights_lost(event)
             return
+        if _can_moderate(event.new_chat_member):
+            await departures.group_back(event.chat.id)
         user = event.from_user
         if user is None or user.is_bot:
             return
@@ -211,20 +214,20 @@ def group_router() -> Router:
         if _can_moderate(new):
             connected = await _connect(event.chat.id, user)
             if 'error' in connected:
-                await _dm(user, localization.get_message(
+                await write(user.id, 'group', localization.get_message(
                     ['group', 'auto_connect_failed'], language_code, chat_name=html.escape(event.chat.title or ''),
                     reason=localization.get_message(['access', 'chat', 'errors', connected['error']], language_code)))
                 return
             # "Select a group" also sends chat_shared: whichever comes first shows the group
             if not group_connect.first_to_announce(connected['moderated_chat_id'], user.id):
                 return
-            await _dm(user, await group_connect.connected_text(user.id, event.chat.title or '', language_code))
+            await write(user.id, 'group', await group_connect.connected_text(user.id, event.chat.title or '', language_code))
             await onboarding.step(user.id, user.username, 'connected', event.chat.title or '',
                                   group=event.chat.id)
             await _open_page(user, connected['moderated_chat_id'])
         elif _in_group(new):
             # Added without the right to delete: one tap opens Telegram's screen with the rights ticked
-            await _dm(user, localization.get_message(
+            await write(user.id, 'group', localization.get_message(
                 ['group', 'needs_admin'], language_code, chat_name=html.escape(event.chat.title or '')),
                 InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
                     text=localization.get_message(['group', 'give_rights_button'], language_code),
@@ -255,28 +258,22 @@ async def _tell_rights_lost(event: ChatMemberUpdated) -> None:
     """The bot was moderating the group and no longer can: without a word the owner would think it still does.
     Whoever did it, the owner is told, once in a while if the rights go back and forth."""
     chat = await Chat.find_by({'service_id': str(event.chat.id)})
-    if chat is None or not chat['active'] or chat['disabled']:
+    if chat is None:
         return
     owner = await chat_repository.chat_creator(chat['id'])
-    if owner is None or not Storage().connection.set(
+    kind = 'rights_lost' if _in_group(event.new_chat_member) else 'removed'
+    await departures.group_lost(kind, chat['id'], owner)
+    if not chat['active'] or chat['disabled'] or owner is None or not Storage().connection.set(
             f"rights_lost:{chat['id']}", 1, nx=True, ex=_RIGHTS_LOST_TOLD_FOR_SECONDS):
         return
     language_code = owner['language_code']
     text = localization.get_message(
-        ['group', 'rights_lost', 'no_rights' if _in_group(event.new_chat_member) else 'removed'], language_code,
+        ['group', 'rights_lost', 'no_rights' if kind == 'rights_lost' else 'removed'], language_code,
         chat_name=html.escape(event.chat.title or ''))
-    await _dm(int(owner['service_id']), text, InlineKeyboardMarkup(inline_keyboard=[
+    await write(owner['service_id'], 'group', text, InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=localization.get_message(['group', 'give_rights_button'], language_code),
                               url=ADD_TO_GROUP_URL)],
         [InlineKeyboardButton(text=localization.get_message(['help', 'contact_button'], language_code),
                               url=onboarding.SUPPORT_URL)]]))
     await onboarding.step(owner['service_id'], owner.get('nickname'), 'rights_lost', event.chat.title or '',
                           anyone=True)
-
-
-async def _dm(user: telegram_types.User | int, text: str, markup: InlineKeyboardMarkup | None = None):
-    user_id = user if isinstance(user, int) else user.id
-    try:
-        await bot.send_message(user_id, text, parse_mode='HTML', disable_web_page_preview=True, reply_markup=markup)
-    except (telegram_exceptions.TelegramBadRequest, telegram_exceptions.TelegramForbiddenError) as e:
-        logger.warning('Cannot write to the user', user_id, e)

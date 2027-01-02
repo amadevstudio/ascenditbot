@@ -5,16 +5,13 @@ import json
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from framework.system import telegram_exceptions
-from framework.system.bot_setup import bot
 from lib.language import localization
 from pkg.repository import access_repository, chat_repository
 from pkg.service import access, onboarding
 from pkg.service.member_alerts import TIMED_DAYS, format_date, member_label
+from pkg.service.private_message import write
 from pkg.service.tariff import Tariff
 from pkg.service.user import User
-from pkg.service.user_storage import UserStorage
-from pkg.system.logger import logger
 
 
 def callback(data: dict) -> str:
@@ -76,30 +73,21 @@ def declined_message(chat: dict, request: dict, language_code: str | None) -> tu
 
 
 async def send_declined(chat: dict, request: dict, to: int, language_code: str | None) -> None:
-    await _send(to, *declined_message(chat, request, language_code))
+    await write(to, 'request', *declined_message(chat, request, language_code))
 
 
-async def _send(service_id: str | int, text: str, markup: InlineKeyboardMarkup | None) -> bool:
-    try:
-        await bot.send_message(int(service_id), text, parse_mode='HTML', reply_markup=markup,
-                               disable_web_page_preview=True)
-        # The next screen of the menu is a new message below this one, not an edit of an older one
-        UserStorage.set_resend(int(service_id))
-        return True
-    except (telegram_exceptions.TelegramForbiddenError, telegram_exceptions.TelegramBadRequest) as e:
-        logger.warning('Cannot send an access message to', service_id, e)
-        return False
-
-
-async def send_request(chat: dict, request: dict, reminder: bool = False, only_to: int | None = None) -> None:
-    """The request to every manager of the group (or to one of them, when they asked for the list)."""
+async def send_request(chat: dict, request: dict, reminder: bool = False, only_to: int | None = None) -> bool:
+    """The request to every manager of the group (or to one of them, when they asked for the list); whether it has
+    reached anyone."""
+    reached = False
     paid = Tariff.is_paid(await chat_repository.owner_tariff_id(chat['id']))
     for user in await chat_repository.managers(chat['id']):
         if only_to is not None and int(user['service_id']) != only_to:
             continue
         language_code = user['language_code']
-        await _send(user['service_id'], request_text(chat, request, language_code, reminder),
-                    request_markup(chat, request, language_code, paid))
+        reached |= await write(user['service_id'], 'request', request_text(chat, request, language_code, reminder),
+                               request_markup(chat, request, language_code, paid))
+    return reached
 
 
 def _member_language(request: dict, user: dict | None) -> str | None:
@@ -129,7 +117,7 @@ async def tell_member_decision(chat: dict, request: dict, entry: dict | None, ap
     else:
         key = 'rejected' if request['kind'] == 'request' else 'rejected_paid'
         text = localization.get_message(['access', 'member', key], language_code, chat_name=chat_name)
-    await _send(request['user_service_id'], text,
+    await write(request['user_service_id'], 'decision', text,
                 open_group_markup(chat, chat_nickname, language_code) if approved else None)
 
 
@@ -142,7 +130,7 @@ async def tell_paid(chat: dict, request: dict, entry: dict | None, chat_nickname
     user = await User.find_by_service_id(int(request['user_service_id']))
     language_code = _member_language(request, user)
     key = 'paid_until' if until is not None else 'paid_forever'
-    await _send(request['user_service_id'], localization.get_message(
+    await write(request['user_service_id'], 'decision', localization.get_message(
         ['access', 'member', key], language_code, chat_name=chat_name, date=format_date(until) if until else ''),
         open_group_markup(chat, chat_nickname, language_code))
 
@@ -155,7 +143,7 @@ async def tell_paid(chat: dict, request: dict, entry: dict | None, chat_nickname
         text += "\n" + (localization.get_message(['access', 'alert', 'paid_auto_until'], language_code,
                                                  date=format_date(until)) if until
                         else localization.get_message(['access', 'alert', 'paid_auto_forever'], language_code))
-        await _send(manager['service_id'], text, InlineKeyboardMarkup(inline_keyboard=[[_button(
+        await write(manager['service_id'], 'sale', text, InlineKeyboardMarkup(inline_keyboard=[[_button(
             localization.get_message(['alerts', 'buttons', 'group'], language_code), {'tp': 'chat', 'id': chat['id']})]]))
 
 
@@ -172,7 +160,7 @@ async def sold(chat: dict) -> None:
         return
     for manager in managers:
         language_code = manager['language_code']
-        await _send(manager['service_id'], localization.get_message(
+        await write(manager['service_id'], 'sale', localization.get_message(
             ['access', 'alert', 'free_sales_over' if left == 0 else 'free_sales_left'], language_code,
             chat_name=html.escape(chat.get('name') or ''), total=access.FREE_SALES, left=left),
             InlineKeyboardMarkup(inline_keyboard=[[_button(localization.get_message(
@@ -196,4 +184,4 @@ async def remind_member(entry: dict, stage_key: str) -> None:
     markup = InlineKeyboardMarkup(inline_keyboard=[[_button(
         localization.get_message(['access', 'member', 'buttons', button], language_code),
         {'tp': 'jo', 'c': entry['chat_id']})]])
-    await _send(entry['user_service_id'], text, markup)
+    await write(entry['user_service_id'], 'expiry', text, markup)
